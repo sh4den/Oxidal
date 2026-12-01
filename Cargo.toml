@@ -5,7 +5,7 @@ edition = "2024"
 autotests = false
 
 [dependencies]
-gpui-kit = { version = "0.11", features = [ "tree-sitter-languages" ] }
+gpui-kit = { version = "0.12", features = [ "tree-sitter-languages" ] }
 anyhow = "1.0"
 futures = "0.3"
 serde = { version = "1.0", features = ["derive"] }
