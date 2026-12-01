@@ -3,6 +3,7 @@ pub mod editor;
 mod ftp;
 mod local;
 mod panel;
+mod s3;
 mod workspace;
 
 pub use panel::SftpPanel;
@@ -344,6 +345,7 @@ impl FileClient {
 pub use client::spawn;
 pub use ftp::{FtpTarget, check as check_ftp, spawn as spawn_ftp};
 pub use local::{home_dir, spawn as spawn_local};
+pub use s3::{S3Target, check as check_s3, endpoint_host, spawn as spawn_s3};
 
 fn is_deceptive(c: char) -> bool {
     c.is_control()

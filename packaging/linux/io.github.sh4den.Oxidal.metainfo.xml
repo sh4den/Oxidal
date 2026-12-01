@@ -17,7 +17,7 @@
     </p>
     <ul>
       <li>SSH sessions with an SFTP file browser docked next to the terminal</li>
-      <li>A two sided SFTP and FTP/FTPS file manager with drag and drop transfers</li>
+      <li>A two sided SFTP, FTP/FTPS and S3 file manager with drag and drop transfers</li>
       <li>A real terminal emulator with truecolor, scroll regions and the alternate screen</li>
       <li>Live CPU, memory, network and disk monitoring for SSH hosts</li>
       <li>Serial consoles with port detection, and a proper telnet client</li>

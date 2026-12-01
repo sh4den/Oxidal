@@ -15,6 +15,7 @@ pub enum SessionKind {
     Ssh,
     Sftp,
     Ftp,
+    S3,
     Telnet,
     Rdp,
     Serial,
@@ -22,24 +23,26 @@ pub enum SessionKind {
 }
 
 impl SessionKind {
-    pub const ALL: [SessionKind; 7] = [
+    pub const ALL: [SessionKind; 8] = [
         SessionKind::Ssh,
         SessionKind::Sftp,
         SessionKind::Ftp,
+        SessionKind::S3,
         SessionKind::Telnet,
         SessionKind::Rdp,
         SessionKind::Serial,
         SessionKind::Local,
     ];
 
-    pub fn icon(self) -> IconName {
+    pub fn icon(self) -> Lucide {
         match self {
-            SessionKind::Ssh | SessionKind::Local => IconName::SquareTerminal,
-            SessionKind::Sftp => IconName::Folder,
-            SessionKind::Ftp => IconName::FolderOpen,
-            SessionKind::Telnet => IconName::Network,
-            SessionKind::Rdp => IconName::LayoutDashboard,
-            SessionKind::Serial => IconName::Cpu,
+            SessionKind::Ssh | SessionKind::Local => IconName::SquareTerminal.into(),
+            SessionKind::Sftp => IconName::Folder.into(),
+            SessionKind::Ftp => IconName::FolderOpen.into(),
+            SessionKind::S3 => Lucide::Cloud,
+            SessionKind::Telnet => IconName::Network.into(),
+            SessionKind::Rdp => IconName::LayoutDashboard.into(),
+            SessionKind::Serial => IconName::Cpu.into(),
         }
     }
 
@@ -48,6 +51,7 @@ impl SessionKind {
             SessionKind::Ssh => "SSH",
             SessionKind::Sftp => "SFTP",
             SessionKind::Ftp => "FTP",
+            SessionKind::S3 => "S3",
             SessionKind::Telnet => "Telnet",
             SessionKind::Rdp => "RDP",
             SessionKind::Serial => "Serial",
@@ -363,6 +367,12 @@ pub struct Session {
     pub ftp_security: FtpSecurity,
     #[serde(default)]
     pub ftp_active_mode: bool,
+    #[serde(default)]
+    pub s3_region: String,
+    #[serde(default)]
+    pub s3_bucket: String,
+    #[serde(default)]
+    pub s3_path_style: bool,
     #[serde(default, deserialize_with = "lenient_icon")]
     pub icon: Option<ItemIcon>,
     #[serde(default)]
@@ -499,6 +509,9 @@ impl Session {
             legacy_algorithms: false,
             ftp_security: FtpSecurity::default(),
             ftp_active_mode: false,
+            s3_region: String::new(),
+            s3_bucket: String::new(),
+            s3_path_style: false,
             icon: None,
             color: ItemColor::default(),
             secrets_loaded: true,
@@ -554,6 +567,17 @@ impl Session {
         }
     }
 
+    pub fn s3_target(&self) -> crate::sftp::S3Target {
+        crate::sftp::S3Target {
+            endpoint: self.host.trim().to_string(),
+            region: self.s3_region.trim().to_string(),
+            bucket: self.s3_bucket.trim().to_string(),
+            access_key: self.username.trim().to_string(),
+            secret_key: self.password.clone(),
+            path_style: self.s3_path_style,
+        }
+    }
+
     pub fn proxy(&self) -> Option<crate::proxy::ProxyConfig> {
         let host = self.proxy_host.trim();
         (!host.is_empty()).then(|| crate::proxy::ProxyConfig {
@@ -567,6 +591,7 @@ impl Session {
     pub fn detail(&self) -> String {
         match self.kind {
             SessionKind::Local => "Local shell".to_string(),
+            SessionKind::S3 => self.s3_target().summary(),
             SessionKind::Serial => {
                 if self.host.is_empty() {
                     "No port configured".to_string()
@@ -594,6 +619,11 @@ impl Session {
         let host = self.host.trim();
         match self.kind {
             SessionKind::Local => "Local shell".to_string(),
+            SessionKind::S3 => match self.s3_bucket.trim() {
+                "" if host.is_empty() => "S3".to_string(),
+                "" => crate::sftp::endpoint_host(host).to_string(),
+                bucket => bucket.to_string(),
+            },
             _ if host.is_empty() => self.kind.label().to_string(),
             SessionKind::Serial => host.to_string(),
             SessionKind::Ssh
@@ -617,6 +647,7 @@ impl SessionKind {
         match self {
             SessionKind::Ssh | SessionKind::Sftp => 22,
             SessionKind::Ftp => 21,
+            SessionKind::S3 => 443,
             SessionKind::Telnet => 23,
             SessionKind::Rdp => 3389,
             SessionKind::Serial | SessionKind::Local => 0,

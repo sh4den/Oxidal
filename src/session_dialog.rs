@@ -152,6 +152,7 @@ impl SettingsTab {
             SessionKind::Sftp | SessionKind::Ftp => {
                 &[SettingsTab::Auth, SettingsTab::Proxy, SettingsTab::Label]
             }
+            SessionKind::S3 => &[SettingsTab::Auth, SettingsTab::Label],
             SessionKind::Telnet => &[SettingsTab::Proxy, SettingsTab::Label],
             SessionKind::Rdp => &[SettingsTab::Auth, SettingsTab::Label],
             SessionKind::Serial | SessionKind::Local => &[SettingsTab::Label],
@@ -514,6 +515,7 @@ pub struct SessionWindow {
     legacy_algorithms: bool,
     ftp_security: FtpSecurity,
     ftp_active_mode: bool,
+    s3_path_style: bool,
     test_state: TestState,
     name: Entity<InputState>,
     host: Entity<InputState>,
@@ -522,6 +524,8 @@ pub struct SessionWindow {
     password: Entity<InputState>,
     passphrase: Entity<InputState>,
     baud: Entity<InputState>,
+    s3_region: Entity<InputState>,
+    s3_bucket: Entity<InputState>,
     proxy_host: Entity<InputState>,
     proxy_port: Entity<InputState>,
     proxy_username: Entity<InputState>,
@@ -641,6 +645,7 @@ impl SessionWindow {
             legacy_algorithms: session.is_some_and(|s| s.legacy_algorithms),
             ftp_security: session.map(|s| s.ftp_security).unwrap_or_default(),
             ftp_active_mode: session.is_some_and(|s| s.ftp_active_mode),
+            s3_path_style: session.is_some_and(|s| s.s3_path_style),
             test_state: TestState::Idle,
             name: text_field(
                 session.map(|s| s.name.clone()).unwrap_or_default(),
@@ -694,6 +699,20 @@ impl SessionWindow {
             baud: text_field(
                 session.map(|s| s.baud_rate).unwrap_or(115_200).to_string(),
                 "",
+                false,
+                window,
+                cx,
+            ),
+            s3_region: text_field(
+                session.map(|s| s.s3_region.clone()).unwrap_or_default(),
+                "us-east-1",
+                false,
+                window,
+                cx,
+            ),
+            s3_bucket: text_field(
+                session.map(|s| s.s3_bucket.clone()).unwrap_or_default(),
+                "All buckets",
                 false,
                 window,
                 cx,
@@ -845,11 +864,33 @@ impl SessionWindow {
         }
     }
 
+    fn s3_target(&self, cx: &App) -> crate::sftp::S3Target {
+        crate::sftp::S3Target {
+            endpoint: self.host.read(cx).value().trim().to_string(),
+            region: self.s3_region.read(cx).value().trim().to_string(),
+            bucket: self.s3_bucket.read(cx).value().trim().to_string(),
+            access_key: self.username.read(cx).value().trim().to_string(),
+            secret_key: SecretString::from(self.password.read(cx).value().to_string()),
+            path_style: self.s3_path_style,
+        }
+    }
+
     fn run_test(&mut self, cx: &mut Context<Self>) {
         if matches!(self.test_state, TestState::Testing) {
             return;
         }
         let kind = self.kind;
+        if matches!(kind, SessionKind::S3) {
+            self.test_state = TestState::Testing;
+            cx.notify();
+            let target = self.s3_target(cx);
+            let (tx, rx) = async_channel::bounded(1);
+            std::thread::spawn(move || {
+                let _ = tx.send_blocking(crate::sftp::check_s3(target));
+            });
+            self.await_test(rx, cx);
+            return;
+        }
         let host_value = if matches!(kind, SessionKind::Serial) {
             self.serial_port
                 .read(cx)
@@ -915,6 +956,14 @@ impl SessionWindow {
             baud_value,
             ftp,
         );
+        self.await_test(rx, cx);
+    }
+
+    fn await_test(
+        &mut self,
+        rx: async_channel::Receiver<Result<String, String>>,
+        cx: &mut Context<Self>,
+    ) {
         cx.spawn(async move |this, cx| {
             let outcome = match rx.recv().await {
                 Ok(Ok(msg)) => TestState::Success(msg),
@@ -990,6 +1039,12 @@ impl SessionWindow {
         session.legacy_algorithms = self.legacy_algorithms;
         session.ftp_security = self.ftp_security;
         session.ftp_active_mode = self.ftp_active_mode;
+        if matches!(kind, SessionKind::S3) {
+            session.host = session.host.trim().to_string();
+            session.s3_region = self.s3_region.read(cx).value().trim().to_string();
+            session.s3_bucket = self.s3_bucket.read(cx).value().trim().to_string();
+            session.s3_path_style = self.s3_path_style;
+        }
         if session.name.is_empty() {
             session.name = session.default_name();
         }
@@ -1132,7 +1187,105 @@ impl SessionWindow {
             )
     }
 
-    fn render_auth(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_s3_location(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        v_flex()
+            .gap_3()
+            .child(
+                h_flex()
+                    .gap_2()
+                    .items_start()
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .gap_1()
+                            .child("Endpoint")
+                            .child(Input::new(&self.host)),
+                    )
+                    .child(
+                        v_flex()
+                            .w(px(180.))
+                            .gap_1()
+                            .child("Region")
+                            .child(Input::new(&self.s3_region)),
+                    ),
+            )
+            .child(
+                v_flex()
+                    .gap_1()
+                    .child("Bucket")
+                    .child(Input::new(&self.s3_bucket))
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(cx.theme().muted_foreground)
+                            .child(
+                                "Leave the endpoint empty for AWS, or enter the URL of an \
+                                 S3-compatible service such as MinIO, Cloudflare R2 or Wasabi. \
+                                 Leave the bucket empty to browse every bucket the keys can see",
+                            ),
+                    ),
+            )
+    }
+
+    fn render_s3_auth(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let path_style = self.s3_path_style;
+        let style_button = |id: &'static str, label: &'static str, value: bool| {
+            Button::new(id)
+                .xsmall()
+                .label(label)
+                .when(path_style == value, |b| b.primary())
+                .when(path_style != value, |b| b.outline())
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.s3_path_style = value;
+                    this.test_state = TestState::Idle;
+                    cx.notify();
+                }))
+        };
+        let note = |text: &'static str| {
+            div()
+                .text_xs()
+                .text_color(cx.theme().muted_foreground)
+                .child(text)
+        };
+
+        v_flex()
+            .gap_3()
+            .child(
+                v_flex()
+                    .gap_1()
+                    .child("Access Key ID")
+                    .child(Input::new(&self.username)),
+            )
+            .child(
+                v_flex()
+                    .gap_1()
+                    .child("Secret Access Key")
+                    .child(Input::new(&self.password))
+                    .child(note("Saved encrypted in your system credential store")),
+            )
+            .child(
+                v_flex()
+                    .gap_1()
+                    .child("Addressing")
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .child(style_button("s3-virtual-host", "Virtual-hosted", false))
+                            .child(style_button("s3-path-style", "Path-style", true)),
+                    )
+                    .child(note(if path_style {
+                        "The bucket goes in the URL path (endpoint/bucket). Needed by MinIO and \
+                         most self-hosted servers"
+                    } else {
+                        "The bucket goes in the host name (bucket.endpoint), as AWS expects"
+                    })),
+            )
+    }
+
+    fn render_auth(&self, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
+        if matches!(self.kind, SessionKind::S3) {
+            return self.render_s3_auth(cx).into_any_element();
+        }
         let key_selected = self
             .private_key
             .read(cx)
@@ -1243,6 +1396,7 @@ impl SessionWindow {
                     .child(self.render_legacy_algorithms(cx))
                 },
             )
+            .into_any_element()
     }
 
     fn render_legacy_algorithms(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -1532,6 +1686,7 @@ impl Render for SessionWindow {
         body = match kind {
             SessionKind::Local => body,
             SessionKind::Serial => body.child(self.render_serial(cx)),
+            SessionKind::S3 => body.child(self.render_s3_location(cx)),
             SessionKind::Ssh
             | SessionKind::Sftp
             | SessionKind::Ftp
@@ -1790,6 +1945,7 @@ fn run_connection_test(
                 Some(target) => crate::sftp::check_ftp(target),
                 None => Err("Missing FTP settings".to_string()),
             },
+            SessionKind::S3 => Err("Missing S3 settings".to_string()),
         };
         let _ = tx.send_blocking(result);
     });

@@ -164,6 +164,21 @@ impl OxidalApp {
                     )
                 }))
             }
+            SessionKind::S3 => {
+                let weak_app = cx.entity().downgrade();
+                TabContent::Sftp(cx.new(|cx| {
+                    SftpWorkspace::s3(
+                        target.s3_target(),
+                        target.show_hidden_files,
+                        move |value, cx| {
+                            let _ = weak_app
+                                .update(cx, |app, _| app.set_session_show_hidden(id, value));
+                        },
+                        window,
+                        cx,
+                    )
+                }))
+            }
             SessionKind::Rdp => TabContent::Message(
                 "RDP isn't implemented yet — only terminal sessions work so far.".into(),
             ),
