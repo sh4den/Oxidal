@@ -1,10 +1,10 @@
-use crate::session::{Session, SessionFolder, SessionKind};
+use crate::session::{Session, SessionFolder, SessionKind, folder_is_within};
 use crate::session_dialog;
 use gpui_kit::assets::IconName as Lucide;
 
 use gpui_kit::{
-    Context, Div, ElementId, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
-    SharedString, Stateful, StatefulInteractiveElement as _, Styled as _, div,
+    Context, Div, DragMoveEvent, ElementId, FontWeight, InteractiveElement as _, IntoElement,
+    ParentElement as _, SharedString, Stateful, StatefulInteractiveElement as _, Styled as _, div,
     prelude::FluentBuilder as _, px,
 };
 
@@ -16,11 +16,15 @@ use gpui_kit::component::{
 
 use crate::app::OxidalApp;
 use crate::app::drag::{
-    DragPreview, DragSource, DropTarget, FolderDrag, PreviewKind, SessionDrag, start_drag,
+    DragPreview, DragSource, DropTarget, FolderDrag, FolderDrop, PreviewKind, SessionDrag,
+    start_drag,
 };
 use crate::app::sessions::matches_filter;
+use uuid::Uuid;
 
 const FOLDER_GUIDE_INDENT: gpui_kit::Pixels = px(18.);
+const NESTED_LEVEL_WIDTH: f32 = 23.;
+const NEST_DROP_THRESHOLD: f32 = 0.4;
 // Row chrome around a label: margins, padding, icon, gaps and the hover buttons.
 const ROW_CHROME_WIDTH: f32 = 132.;
 const APPROX_CHAR_WIDTH: f32 = 7.;
@@ -46,7 +50,12 @@ fn truncating_label(
 }
 
 impl OxidalApp {
-    fn render_session_row(&self, item: &Session, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_session_row(
+        &self,
+        item: &Session,
+        depth: usize,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let id = item.id;
         let weak_app = cx.weak_entity();
         let selected = self.selected_session == Some(id);
@@ -60,7 +69,7 @@ impl OxidalApp {
             SessionKind::Local => item.detail(),
             kind => format!("{} · {}", kind.label(), item.detail()),
         });
-        let capacity = self.label_capacity(cx);
+        let capacity = self.label_capacity(depth, cx);
         let hover_bg = cx.theme().sidebar_accent.opacity(0.5);
 
         h_flex()
@@ -260,8 +269,8 @@ impl OxidalApp {
             )
     }
 
-    fn label_capacity(&self, cx: &gpui_kit::App) -> usize {
-        label_capacity(self.sidebar_width(cx))
+    fn label_capacity(&self, depth: usize, cx: &gpui_kit::App) -> usize {
+        label_capacity(self.sidebar_width(cx) - px(depth as f32 * NESTED_LEVEL_WIDTH))
     }
 
     fn render_folder_row(
@@ -269,11 +278,16 @@ impl OxidalApp {
         folder: &SessionFolder,
         count: usize,
         collapsed: bool,
+        depth: usize,
         cx: &mut Context<Self>,
     ) -> gpui_kit::AnyElement {
         let folder_id = folder.id;
         let group_name = SharedString::from(format!("folder-{folder_id}"));
-        let capacity = self.label_capacity(cx);
+        let capacity = self.label_capacity(depth, cx);
+        let primary = cx.theme().primary;
+        let drop_hint = self
+            .folder_drop
+            .filter(|hint| hint.folder_id == folder_id && cx.has_active_drag());
         let hover_bg = cx.theme().sidebar_accent.opacity(0.5);
         let weak_app = cx.weak_entity();
         let preview = DragPreview {
@@ -326,17 +340,42 @@ impl OxidalApp {
             .on_drop(cx.listener(move |view, drag: &SessionDrag, _, cx| {
                 view.move_session(drag.id, DropTarget::Into(Some(folder_id)), cx);
             }))
-            .drag_over::<FolderDrag>(move |style, drag, _, cx| {
-                if drag.id == folder_id {
-                    style
+            .when_some(drop_hint, |this, hint| {
+                if hint.nest {
+                    this.bg(primary.opacity(0.12))
                 } else {
-                    style.border_color(cx.theme().primary)
+                    this.border_color(primary)
                 }
             })
+            .on_drag_move::<FolderDrag>(cx.listener(
+                move |view, event: &DragMoveEvent<FolderDrag>, _, cx| {
+                    let dragged = event.drag(cx).id;
+                    let position = event.event.position;
+                    if event.bounds.contains(&position)
+                        && !folder_is_within(&view.folders, folder_id, dragged)
+                    {
+                        let nest = position.y - event.bounds.top()
+                            > event.bounds.size.height * NEST_DROP_THRESHOLD;
+                        view.set_folder_drop(Some(FolderDrop { folder_id, nest }), cx);
+                    } else if view
+                        .folder_drop
+                        .is_some_and(|hint| hint.folder_id == folder_id)
+                    {
+                        view.set_folder_drop(None, cx);
+                    }
+                },
+            ))
             .on_drop(cx.listener(move |view, drag: &FolderDrag, _, cx| {
-                if drag.id != folder_id {
-                    view.move_folder(drag.id, Some(folder_id), cx);
-                }
+                let nest = view
+                    .folder_drop
+                    .filter(|hint| hint.folder_id == folder_id)
+                    .is_none_or(|hint| hint.nest);
+                let target = if nest {
+                    DropTarget::Into(Some(folder_id))
+                } else {
+                    DropTarget::Before(folder_id)
+                };
+                view.move_folder(drag.id, target, cx);
             }))
             .on_click(cx.listener(move |view, _, _, cx| {
                 view.toggle_folder_collapsed(folder_id, cx);
@@ -383,6 +422,23 @@ impl OxidalApp {
                     .invisible()
                     .group_hover(group_name, |this| this.visible())
                     .child(
+                        Button::new(SharedString::from(format!("add-subfolder-{folder_id}")))
+                            .ghost()
+                            .xsmall()
+                            .icon(Icon::new(Lucide::FolderPlus))
+                            .tooltip("New Subfolder")
+                            .on_click(cx.listener(move |view, _, _window, cx| {
+                                let folders = view.folders.clone();
+                                let weak_app = cx.weak_entity();
+                                session_dialog::open_new_folder_dialog(
+                                    Some(folder_id),
+                                    folders,
+                                    weak_app,
+                                    cx,
+                                );
+                            })),
+                    )
+                    .child(
                         Button::new(SharedString::from(format!("edit-folder-{folder_id}")))
                             .ghost()
                             .xsmall()
@@ -394,8 +450,11 @@ impl OxidalApp {
                                 else {
                                     return;
                                 };
+                                let folders = view.folders.clone();
                                 let weak_app = cx.weak_entity();
-                                session_dialog::open_edit_folder_dialog(folder, weak_app, cx);
+                                session_dialog::open_edit_folder_dialog(
+                                    folder, folders, weak_app, cx,
+                                );
                             })),
                     )
                     .child(
@@ -412,30 +471,39 @@ impl OxidalApp {
             .into_any_element()
     }
 
-    pub(super) fn render_sessions_panel(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let query = self.filter_query(cx);
+    fn push_folder_tree(
+        &self,
+        parent_id: Option<Uuid>,
+        depth: usize,
+        query: &str,
+        rows: &mut Vec<gpui_kit::AnyElement>,
+        cx: &mut Context<Self>,
+    ) {
         let filtering = !query.is_empty();
-        let muted = cx.theme().muted_foreground;
-        let mut rows: Vec<gpui_kit::AnyElement> = Vec::new();
-
-        for folder in &self.folders {
+        for folder in self.folders.iter().filter(|f| f.parent_id == parent_id) {
             let folder_id = folder.id;
-            let children: Vec<&Session> = self
-                .sessions
-                .iter()
-                .filter(|s| s.folder_id == Some(folder_id) && matches_filter(s, &query))
-                .collect();
-            if filtering && children.is_empty() {
+            let count = self.folder_session_count(folder_id, query);
+            if filtering && count == 0 {
                 continue;
             }
             let collapsed = !filtering && self.collapsed_folders.contains(&folder_id);
-            rows.push(self.render_folder_row(folder, children.len(), collapsed, cx));
+            rows.push(self.render_folder_row(folder, count, collapsed, depth, cx));
+            if collapsed {
+                continue;
+            }
 
-            if !collapsed && !children.is_empty() {
-                let nested: Vec<gpui_kit::AnyElement> = children
-                    .into_iter()
-                    .map(|item| self.render_session_row(item, cx).into_any_element())
-                    .collect();
+            let mut nested = Vec::new();
+            self.push_folder_tree(Some(folder_id), depth + 1, query, &mut nested, cx);
+            nested.extend(
+                self.sessions
+                    .iter()
+                    .filter(|s| s.folder_id == Some(folder_id) && matches_filter(s, query))
+                    .map(|item| {
+                        self.render_session_row(item, depth + 1, cx)
+                            .into_any_element()
+                    }),
+            );
+            if !nested.is_empty() {
                 rows.push(
                     v_flex()
                         .ml(FOLDER_GUIDE_INDENT)
@@ -447,6 +515,15 @@ impl OxidalApp {
                 );
             }
         }
+    }
+
+    pub(super) fn render_sessions_panel(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let query = self.filter_query(cx);
+        let filtering = !query.is_empty();
+        let muted = cx.theme().muted_foreground;
+        let mut rows: Vec<gpui_kit::AnyElement> = Vec::new();
+
+        self.push_folder_tree(None, 0, &query, &mut rows, cx);
 
         let loose: Vec<&Session> = self
             .sessions
@@ -486,7 +563,7 @@ impl OxidalApp {
             rows.extend(
                 loose
                     .iter()
-                    .map(|item| self.render_session_row(item, cx).into_any_element()),
+                    .map(|item| self.render_session_row(item, 0, cx).into_any_element()),
             );
         }
 
@@ -523,7 +600,7 @@ impl OxidalApp {
                     style.bg(cx.theme().primary.opacity(0.12))
                 })
                 .on_drop(cx.listener(|view, drag: &FolderDrag, _, cx| {
-                    view.move_folder(drag.id, None, cx);
+                    view.move_folder(drag.id, DropTarget::Into(None), cx);
                 }))
                 .into_any_element(),
         );
@@ -554,9 +631,12 @@ impl OxidalApp {
                                     .xsmall()
                                     .icon(Icon::new(Lucide::FolderPlus))
                                     .tooltip("New Folder")
-                                    .on_click(cx.listener(|_view, _, _window, cx| {
+                                    .on_click(cx.listener(|view, _, _window, cx| {
+                                        let folders = view.folders.clone();
                                         let weak_app = cx.weak_entity();
-                                        session_dialog::open_new_folder_dialog(weak_app, cx);
+                                        session_dialog::open_new_folder_dialog(
+                                            None, folders, weak_app, cx,
+                                        );
                                     })),
                             )
                             .child(

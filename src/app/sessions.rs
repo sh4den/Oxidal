@@ -6,7 +6,7 @@ use gpui_kit::Context;
 
 use uuid::Uuid;
 
-use super::drag::{DropTarget, reorder_folders, reorder_sessions};
+use super::drag::{DropTarget, FolderDrop, reorder_folders, reorder_sessions};
 use super::{OxidalApp, SidebarMode};
 
 fn store_changed_secrets(previous: Option<&Session>, session: &Session) {
@@ -123,11 +123,24 @@ impl OxidalApp {
     }
 
     pub(super) fn delete_folder(&mut self, id: Uuid, cx: &mut Context<Self>) {
+        let Some(parent_id) = self
+            .folders
+            .iter()
+            .find(|f| f.id == id)
+            .map(|f| f.parent_id)
+        else {
+            return;
+        };
         self.folders.retain(|f| f.id != id);
+        for folder in self.folders.iter_mut() {
+            if folder.parent_id == Some(id) {
+                folder.parent_id = parent_id;
+            }
+        }
         session::save_folders(&self.folders);
         for session in self.sessions.iter_mut() {
             if session.folder_id == Some(id) {
-                session.folder_id = None;
+                session.folder_id = parent_id;
             }
         }
         session::save_sessions(&self.sessions);
@@ -153,12 +166,35 @@ impl OxidalApp {
         cx.notify();
     }
 
-    pub(super) fn move_folder(&mut self, id: Uuid, before: Option<Uuid>, cx: &mut Context<Self>) {
-        if !reorder_folders(&mut self.folders, id, before) {
+    pub(super) fn move_folder(&mut self, id: Uuid, target: DropTarget, cx: &mut Context<Self>) {
+        self.folder_drop = None;
+        if !reorder_folders(&mut self.folders, id, target) {
+            cx.notify();
             return;
+        }
+        if let DropTarget::Into(Some(parent_id)) = target {
+            self.collapsed_folders.remove(&parent_id);
         }
         session::save_folders(&self.folders);
         cx.notify();
+    }
+
+    pub(super) fn set_folder_drop(&mut self, hint: Option<FolderDrop>, cx: &mut Context<Self>) {
+        if self.folder_drop != hint {
+            self.folder_drop = hint;
+            cx.notify();
+        }
+    }
+
+    pub(super) fn folder_session_count(&self, folder_id: Uuid, query: &str) -> usize {
+        self.sessions
+            .iter()
+            .filter(|s| {
+                s.folder_id
+                    .is_some_and(|id| session::folder_is_within(&self.folders, id, folder_id))
+                    && matches_filter(s, query)
+            })
+            .count()
     }
 
     pub(super) fn filter_query(&self, cx: &gpui_kit::App) -> String {

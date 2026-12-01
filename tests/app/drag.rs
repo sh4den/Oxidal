@@ -76,13 +76,79 @@ fn folders_reorder_before_a_target_or_to_the_end() {
         SessionFolder::new("c"),
     ];
     let (a, c) = (folders[0].id, folders[2].id);
-    let folder_names =
-        |folders: &[SessionFolder]| folders.iter().map(|f| f.name.clone()).collect::<Vec<_>>();
 
-    assert!(reorder_folders(&mut folders, c, Some(a)));
+    assert!(reorder_folders(&mut folders, c, DropTarget::Before(a)));
     assert_eq!(folder_names(&folders), ["c", "a", "b"]);
-    assert!(reorder_folders(&mut folders, c, None));
+    assert!(reorder_folders(&mut folders, c, DropTarget::Into(None)));
     assert_eq!(folder_names(&folders), ["a", "b", "c"]);
-    assert!(!reorder_folders(&mut folders, a, Some(Uuid::new_v4())));
+    assert!(!reorder_folders(
+        &mut folders,
+        a,
+        DropTarget::Before(Uuid::new_v4())
+    ));
     assert_eq!(folder_names(&folders), ["a", "b", "c"]);
+}
+
+fn folder_names(folders: &[SessionFolder]) -> Vec<String> {
+    folders.iter().map(|f| f.name.clone()).collect()
+}
+
+fn child_of(name: &str, parent: &SessionFolder) -> SessionFolder {
+    let mut folder = SessionFolder::new(name);
+    folder.parent_id = Some(parent.id);
+    folder
+}
+
+#[test]
+fn folders_nest_into_a_folder_and_adopt_the_parent_of_a_sibling() {
+    let a = SessionFolder::new("a");
+    let b = SessionFolder::new("b");
+    let a1 = child_of("a1", &a);
+    let (a_id, b_id, a1_id) = (a.id, b.id, a1.id);
+    let mut folders = vec![a, b, a1];
+
+    assert!(reorder_folders(
+        &mut folders,
+        b_id,
+        DropTarget::Into(Some(a_id))
+    ));
+    let b = folders.iter().find(|f| f.id == b_id).unwrap();
+    assert_eq!(b.parent_id, Some(a_id));
+
+    assert!(reorder_folders(
+        &mut folders,
+        b_id,
+        DropTarget::Before(a1_id)
+    ));
+    assert_eq!(folder_names(&folders), ["a", "b", "a1"]);
+    assert_eq!(folders[1].parent_id, Some(a_id));
+
+    assert!(reorder_folders(
+        &mut folders,
+        b_id,
+        DropTarget::Before(a_id)
+    ));
+    assert_eq!(folder_names(&folders), ["b", "a", "a1"]);
+    assert_eq!(folders[0].parent_id, None);
+}
+
+#[test]
+fn a_folder_cannot_move_into_itself_or_its_descendants() {
+    let a = SessionFolder::new("a");
+    let a1 = child_of("a1", &a);
+    let a11 = child_of("a11", &a1);
+    let (a_id, a1_id, a11_id) = (a.id, a1.id, a11.id);
+    let mut folders = vec![a, a1, a11];
+
+    for target in [
+        DropTarget::Into(Some(a_id)),
+        DropTarget::Before(a_id),
+        DropTarget::Into(Some(a1_id)),
+        DropTarget::Into(Some(a11_id)),
+        DropTarget::Before(a11_id),
+    ] {
+        assert!(!reorder_folders(&mut folders, a_id, target), "{target:?}");
+    }
+    assert_eq!(folder_names(&folders), ["a", "a1", "a11"]);
+    assert_eq!(folders[0].parent_id, None);
 }

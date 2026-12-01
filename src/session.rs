@@ -383,6 +383,8 @@ pub struct SessionFolder {
     pub icon: Option<ItemIcon>,
     #[serde(default)]
     pub color: ItemColor,
+    #[serde(default)]
+    pub parent_id: Option<Uuid>,
 }
 
 impl SessionFolder {
@@ -392,6 +394,7 @@ impl SessionFolder {
             name: name.into(),
             icon: None,
             color: ItemColor::default(),
+            parent_id: None,
         }
     }
 
@@ -399,6 +402,68 @@ impl SessionFolder {
         match self.icon {
             Some(icon) => icon.path(),
             None => IconName::Folder.path(),
+        }
+    }
+}
+
+pub fn folder_is_within(folders: &[SessionFolder], id: Uuid, ancestor: Uuid) -> bool {
+    let mut current = Some(id);
+    for _ in 0..=folders.len() {
+        match current {
+            Some(folder_id) if folder_id == ancestor => return true,
+            Some(folder_id) => {
+                current = folders
+                    .iter()
+                    .find(|f| f.id == folder_id)
+                    .and_then(|f| f.parent_id);
+            }
+            None => return false,
+        }
+    }
+    false
+}
+
+pub fn folder_path(folders: &[SessionFolder], id: Uuid) -> String {
+    let mut names = Vec::new();
+    let mut current = Some(id);
+    while let Some(folder_id) = current {
+        if names.len() > folders.len() {
+            break;
+        }
+        let Some(folder) = folders.iter().find(|f| f.id == folder_id) else {
+            break;
+        };
+        names.push(folder.name.as_str());
+        current = folder.parent_id;
+    }
+    names.reverse();
+    names.join(" / ")
+}
+
+pub fn folders_in_tree_order(folders: &[SessionFolder]) -> Vec<&SessionFolder> {
+    fn visit<'a>(
+        folders: &'a [SessionFolder],
+        parent: Option<Uuid>,
+        out: &mut Vec<&'a SessionFolder>,
+    ) {
+        for folder in folders.iter().filter(|f| f.parent_id == parent) {
+            out.push(folder);
+            visit(folders, Some(folder.id), out);
+        }
+    }
+    let mut out = Vec::with_capacity(folders.len());
+    visit(folders, None, &mut out);
+    out
+}
+
+pub fn repair_folder_tree(folders: &mut [SessionFolder]) {
+    for index in 0..folders.len() {
+        let Some(parent) = folders[index].parent_id else {
+            continue;
+        };
+        let id = folders[index].id;
+        if !folders.iter().any(|f| f.id == parent) || folder_is_within(folders, parent, id) {
+            folders[index].parent_id = None;
         }
     }
 }
@@ -597,6 +662,7 @@ pub fn load_folders() -> Vec<SessionFolder> {
     for folder in &mut folders {
         folder.name = folder.name.trim().to_string();
     }
+    repair_folder_tree(&mut folders);
     folders
 }
 

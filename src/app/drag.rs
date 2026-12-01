@@ -1,4 +1,4 @@
-use crate::session::{Session, SessionFolder};
+use crate::session::{Session, SessionFolder, folder_is_within};
 
 use gpui_kit::{
     AppContext as _, Context, Entity, FontWeight, Hsla, IntoElement, ParentElement as _, Render,
@@ -166,7 +166,13 @@ impl Render for DragPreview {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct FolderDrop {
+    pub(super) folder_id: Uuid,
+    pub(super) nest: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum DropTarget {
     Before(Uuid),
     Into(Option<Uuid>),
@@ -197,23 +203,31 @@ pub(super) fn reorder_sessions(sessions: &mut Vec<Session>, id: Uuid, target: Dr
 pub(super) fn reorder_folders(
     folders: &mut Vec<SessionFolder>,
     id: Uuid,
-    before: Option<Uuid>,
+    target: DropTarget,
 ) -> bool {
+    if let DropTarget::Before(target_id) | DropTarget::Into(Some(target_id)) = target
+        && (!folders.iter().any(|f| f.id == target_id) || folder_is_within(folders, target_id, id))
+    {
+        return false;
+    }
     let Some(index) = folders.iter().position(|f| f.id == id) else {
         return false;
     };
-    let folder = folders.remove(index);
-    let at = match before {
-        None => folders.len(),
-        Some(target) => match folders.iter().position(|f| f.id == target) {
-            Some(at) => at,
-            None => {
-                folders.insert(index, folder);
-                return false;
-            }
-        },
-    };
-    folders.insert(at, folder);
+    let mut folder = folders.remove(index);
+    match target {
+        DropTarget::Before(target_id) => {
+            let at = folders
+                .iter()
+                .position(|f| f.id == target_id)
+                .unwrap_or(folders.len());
+            folder.parent_id = folders.get(at).and_then(|f| f.parent_id);
+            folders.insert(at, folder);
+        }
+        DropTarget::Into(parent_id) => {
+            folder.parent_id = parent_id;
+            folders.push(folder);
+        }
+    }
     true
 }
 

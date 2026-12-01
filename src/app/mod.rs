@@ -23,7 +23,7 @@ mod tabs;
 mod ui;
 mod updater;
 
-use drag::DragSource;
+use drag::{DragSource, FolderDrop};
 use ui::SidebarPane;
 
 enum TabContent {
@@ -72,6 +72,7 @@ pub struct OxidalApp {
     update_state: UpdateState,
     session_windows: HashMap<Option<Uuid>, WindowHandle<Root>>,
     dragging: Option<DragSource>,
+    folder_drop: Option<FolderDrop>,
     tab_scroll: ScrollHandle,
     sidebar_pane: Option<Entity<SidebarPane>>,
 }
@@ -157,6 +158,7 @@ impl OxidalApp {
             update_state: UpdateState::Idle,
             session_windows: HashMap::new(),
             dragging: None,
+            folder_drop: None,
             tab_scroll: ScrollHandle::new(),
             sidebar_pane: None,
         }

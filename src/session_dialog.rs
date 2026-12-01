@@ -30,6 +30,7 @@ use crate::app::OxidalApp;
 use crate::proxy::ProxyConfig;
 use crate::session::{
     FtpSecurity, ItemColor, ItemIcon, Session, SessionFolder, SessionKind, default_proxy_port,
+    folder_is_within, folder_path, folders_in_tree_order,
 };
 use crate::ssh_client::SshCredentials;
 
@@ -1503,13 +1504,13 @@ impl SessionWindow {
                                     cx.notify();
                                 })),
                         )
-                        .children(folders.iter().map(|folder| {
+                        .children(folders_in_tree_order(folders).into_iter().map(|folder| {
                             let folder_id = folder.id;
                             Button::new(SharedString::from(format!("folder-{folder_id}")))
                                 .xsmall()
                                 .when(current_folder == Some(folder_id), |b| b.primary())
                                 .when(current_folder != Some(folder_id), |b| b.outline())
-                                .label(SharedString::from(folder.name.clone()))
+                                .label(SharedString::from(folder_path(folders, folder_id)))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.folder_id = Some(folder_id);
                                     cx.notify();
@@ -1853,20 +1854,71 @@ fn ssh_check(
     })
 }
 
-pub fn open_new_folder_dialog(weak_app: gpui_kit::WeakEntity<OxidalApp>, cx: &mut App) {
-    open_folder_window(None, weak_app, cx);
+pub fn open_new_folder_dialog(
+    parent_id: Option<Uuid>,
+    folders: Vec<SessionFolder>,
+    weak_app: gpui_kit::WeakEntity<OxidalApp>,
+    cx: &mut App,
+) {
+    open_folder_window(None, parent_id, folders, weak_app, cx);
 }
 
 pub fn open_edit_folder_dialog(
     folder: SessionFolder,
+    folders: Vec<SessionFolder>,
     weak_app: gpui_kit::WeakEntity<OxidalApp>,
     cx: &mut App,
 ) {
-    open_folder_window(Some(folder), weak_app, cx);
+    let parent_id = folder.parent_id;
+    open_folder_window(Some(folder), parent_id, folders, weak_app, cx);
+}
+
+struct SelectedParent(Option<Uuid>);
+
+fn parent_picker(
+    state: &Entity<SelectedParent>,
+    folders: &[SessionFolder],
+    editing: Option<Uuid>,
+    cx: &App,
+) -> impl IntoElement {
+    let current = state.read(cx).0;
+    let option = |id: Option<Uuid>, label: SharedString| {
+        let state = state.clone();
+        Button::new(SharedString::from(match id {
+            Some(id) => format!("parent-{id}"),
+            None => "parent-none".to_string(),
+        }))
+        .xsmall()
+        .when(current == id, |b| b.primary())
+        .when(current != id, |b| b.outline())
+        .label(label)
+        .on_click(move |_, _, cx| {
+            state.update(cx, |s, cx| {
+                s.0 = id;
+                cx.notify();
+            });
+        })
+    };
+    let candidates = folders_in_tree_order(folders)
+        .into_iter()
+        .filter(|f| editing.is_none_or(|editing| !folder_is_within(folders, f.id, editing)));
+
+    v_flex().gap_1().child("Parent Folder").child(
+        h_flex()
+            .flex_wrap()
+            .gap_1()
+            .child(option(None, "None".into()))
+            .children(
+                candidates
+                    .map(|f| option(Some(f.id), SharedString::from(folder_path(folders, f.id)))),
+            ),
+    )
 }
 
 fn open_folder_window(
     existing: Option<SessionFolder>,
+    parent_id: Option<Uuid>,
+    folders: Vec<SessionFolder>,
     weak_app: gpui_kit::WeakEntity<OxidalApp>,
     cx: &mut App,
 ) {
@@ -1892,11 +1944,13 @@ fn open_folder_window(
             .as_ref()
             .map_or(ItemColor::Default, |folder| folder.color);
         let selected_color = cx.new(|_cx| SelectedColor(color));
+        let selected_parent = cx.new(|_cx| SelectedParent(parent_id));
 
         let do_save: Rc<dyn Fn(&mut App)> = {
             let name = name.clone();
             let selected_icon = selected_icon.clone();
             let selected_color = selected_color.clone();
+            let selected_parent = selected_parent.clone();
             Rc::new(move |cx: &mut App| {
                 let value = name.read(cx).value().trim().to_string();
                 if value.is_empty() {
@@ -1905,6 +1959,7 @@ fn open_folder_window(
                 let mut folder = SessionFolder::new(value);
                 folder.icon = selected_icon.read(cx).icon;
                 folder.color = selected_color.read(cx).0;
+                folder.parent_id = selected_parent.read(cx).0;
                 let _ = weak_app.update(cx, |app, cx| match folder_id {
                     Some(id) => {
                         folder.id = id;
@@ -1920,6 +1975,9 @@ fn open_folder_window(
                 .child(v_flex().gap_1().child("Name").child(Input::new(&name)))
                 .child(selected_icon.clone())
                 .child(color_picker(&selected_color, cx))
+                .child(div().when(!folders.is_empty(), |this| {
+                    this.child(parent_picker(&selected_parent, &folders, folder_id, cx))
+                }))
                 .button(
                     Button::new("cancel")
                         .label("Cancel")
