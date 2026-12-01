@@ -1,7 +1,7 @@
 use crate::session::SessionKind;
 use crate::settings_view::SettingsView;
 use crate::sftp::{SftpPanel, SftpWorkspace};
-use crate::terminal::{self, TerminalView};
+use crate::terminal::{self, TerminalEvent, TerminalView};
 
 use gpui_kit::{AppContext as _, Context, Entity, SharedString, Window};
 
@@ -184,6 +184,10 @@ impl OxidalApp {
             ),
         };
 
+        if let TabContent::Terminal(terminal) | TabContent::SshSession { terminal, .. } = &content {
+            cx.subscribe(terminal, |_, _, _: &TerminalEvent, cx| cx.notify())
+                .detach();
+        }
         let has_explorer = matches!(content, TabContent::SshSession { .. });
         self.tabs.push(OpenTab {
             session_id: Some(id),
@@ -193,7 +197,7 @@ impl OxidalApp {
             content,
         });
         self.active_tab = Some(self.tabs.len() - 1);
-        if has_explorer {
+        if has_explorer && self.sidebar_mode == SidebarMode::Sessions {
             self.sidebar_mode = SidebarMode::Explorer;
             self.sidebar_collapsed = false;
         }
@@ -204,6 +208,7 @@ impl OxidalApp {
         if index >= self.tabs.len() {
             return;
         }
+        self.save_recording_before_closing(|i, _| i == index, cx);
         self.tabs.remove(index);
         self.active_tab = match self.active_tab {
             Some(active) if active > index => Some(active - 1),

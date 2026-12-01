@@ -18,6 +18,7 @@ use std::path::PathBuf;
 use uuid::Uuid;
 
 mod drag;
+mod macros;
 mod sessions;
 mod tabs;
 mod ui;
@@ -49,6 +50,7 @@ struct OpenTab {
 enum SidebarMode {
     Sessions,
     Explorer,
+    Macros,
 }
 
 enum UpdateState {
@@ -75,6 +77,8 @@ pub struct OxidalApp {
     folder_drop: Option<FolderDrop>,
     tab_scroll: ScrollHandle,
     sidebar_pane: Option<Entity<SidebarPane>>,
+    macros: Vec<crate::macros::Macro>,
+    recording: Option<gpui_kit::WeakEntity<TerminalView>>,
 }
 
 impl OxidalApp {
@@ -161,6 +165,8 @@ impl OxidalApp {
             folder_drop: None,
             tab_scroll: ScrollHandle::new(),
             sidebar_pane: None,
+            macros: crate::macros::load_macros(),
+            recording: None,
         }
     }
 }

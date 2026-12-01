@@ -5,17 +5,19 @@ use std::time::{Duration, Instant};
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, hover_card::HoverCard};
 use gpui_kit::{
     Anchor, AnyElement, App, AppContext as _, Bounds, ClipboardItem, Context, CursorStyle, Div,
-    DragMoveEvent, Entity, FocusHandle, Font, FontWeight, Hsla, InteractiveElement as _,
-    IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    PaintQuad, ParentElement as _, Pixels, Point, Render, ScrollEvent, ScrollHandle, ShapedLine,
-    SharedString, StatefulInteractiveElement as _, StrikethroughStyle, StyleRefinement,
-    Styled as _, Task, TextAlign, TextRun, UnderlineStyle, Window, actions, canvas, div, fill,
-    hsla, point, prelude::FluentBuilder as _, px, relative, rgb, size,
+    DragMoveEvent, Entity, EventEmitter, FocusHandle, Font, FontWeight, Hsla,
+    InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, PaintQuad, ParentElement as _, Pixels, Point, Render,
+    ScrollEvent, ScrollHandle, ShapedLine, SharedString, StatefulInteractiveElement as _,
+    StrikethroughStyle, StyleRefinement, Styled as _, Task, TextAlign, TextRun, UnderlineStyle,
+    Window, actions, canvas, div, fill, hsla, point, prelude::FluentBuilder as _, px, relative,
+    rgb, size,
 };
 
 use super::backend::{Backend, BackendEvent};
 use super::grid::{Cell, Color, Grid, TerminalPalette};
 use super::stats::{self, DiskInfo, RemoteStats, TempInfo};
+use crate::macros::Step;
 use crate::settings::AppSettings;
 
 const CPU_HISTORY_LEN: usize = 30;
@@ -103,7 +105,17 @@ pub struct TerminalView {
     drag_task: Option<Task<()>>,
     resize_task: Option<Task<()>>,
     last_mouse_report: Option<(u8, usize, usize)>,
+    recording: Option<Vec<u8>>,
+    macro_task: Option<Task<()>>,
+    macro_generation: u64,
 }
+
+pub enum TerminalEvent {
+    MacroStateChanged,
+    Closed,
+}
+
+impl EventEmitter<TerminalEvent> for TerminalView {}
 
 impl TerminalView {
     pub fn new(
@@ -136,6 +148,8 @@ impl TerminalView {
                     let _ = this.update(cx, |view: &mut Self, cx| {
                         view.closed_message =
                             Some(message.unwrap_or_else(|| "Connection closed".to_string()));
+                        view.stop_macro(cx);
+                        cx.emit(TerminalEvent::Closed);
                         cx.notify();
                     });
                     break;
@@ -197,7 +211,96 @@ impl TerminalView {
             drag_task: None,
             resize_task: None,
             last_mouse_report: None,
+            recording: None,
+            macro_task: None,
+            macro_generation: 0,
         }
+    }
+
+    fn send_input(&mut self, bytes: &[u8]) {
+        self.scroll_offset = 0.;
+        if let Some(recording) = self.recording.as_mut() {
+            recording.extend_from_slice(bytes);
+        }
+        self.backend.write_input(bytes);
+    }
+
+    pub fn is_closed(&self) -> bool {
+        self.closed_message.is_some()
+    }
+
+    pub fn is_recording(&self) -> bool {
+        self.recording.is_some()
+    }
+
+    pub fn start_recording(&mut self, cx: &mut Context<Self>) {
+        self.recording = Some(Vec::new());
+        cx.emit(TerminalEvent::MacroStateChanged);
+        cx.notify();
+    }
+
+    pub fn stop_recording(&mut self, cx: &mut Context<Self>) -> Option<Vec<u8>> {
+        let recorded = self.recording.take();
+        cx.emit(TerminalEvent::MacroStateChanged);
+        cx.notify();
+        recorded
+    }
+
+    pub fn is_playing_macro(&self) -> bool {
+        self.macro_task.is_some()
+    }
+
+    pub fn stop_macro(&mut self, cx: &mut Context<Self>) {
+        if self.macro_task.take().is_some() {
+            cx.emit(TerminalEvent::MacroStateChanged);
+            cx.notify();
+        }
+    }
+
+    fn finish_macro(&mut self, generation: u64, cx: &mut Context<Self>) {
+        if self.macro_generation == generation && self.macro_task.take().is_some() {
+            cx.emit(TerminalEvent::MacroStateChanged);
+            cx.notify();
+        }
+    }
+
+    pub fn play_macro(&mut self, steps: Vec<Step>, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_closed() {
+            return;
+        }
+        self.focus_handle.focus(window, cx);
+        self.selection = None;
+        self.macro_generation += 1;
+        let generation = self.macro_generation;
+        cx.emit(TerminalEvent::MacroStateChanged);
+        self.macro_task = Some(cx.spawn(async move |this, cx| {
+            for step in steps {
+                let sent = match step {
+                    Step::Wait(duration) => {
+                        cx.background_executor().timer(duration).await;
+                        true
+                    }
+                    Step::Send(bytes) => this
+                        .update(cx, |view, cx| {
+                            view.send_input(&bytes);
+                            cx.notify();
+                        })
+                        .is_ok(),
+                    Step::Key(key) => this
+                        .update(cx, |view, cx| {
+                            let bytes = key.bytes(view.grid.application_cursor_keys);
+                            view.send_input(&bytes);
+                            cx.notify();
+                        })
+                        .is_ok(),
+                };
+                if !sent {
+                    return;
+                }
+            }
+            let _ = this.update(cx, |view, cx| view.finish_macro(generation, cx));
+        }));
+        cx.notify();
     }
 
     fn feed(
@@ -251,9 +354,8 @@ impl TerminalView {
             }
         }
         if let Some(bytes) = translate_key(event, self.grid.application_cursor_keys) {
-            self.scroll_offset = 0.;
             self.selection = None;
-            self.backend.write_input(&bytes);
+            self.send_input(&bytes);
         }
     }
 
@@ -444,8 +546,11 @@ impl TerminalView {
             bytes.extend_from_slice(text.as_bytes());
             bytes.extend_from_slice(b"\x1b[201~");
             self.backend.write_input(&bytes);
+            if let Some(recording) = self.recording.as_mut() {
+                recording.extend_from_slice(text.as_bytes());
+            }
         } else {
-            self.backend.write_input(text.as_bytes());
+            self.send_input(text.as_bytes());
         }
     }
 
@@ -472,6 +577,8 @@ impl Render for TerminalView {
         };
         let line_height = font_size * 1.43;
         let closed_message = self.closed_message.clone();
+        let recording = self.recording.is_some();
+        let playing = self.macro_task.is_some();
 
         if self.grid.alt_active() {
             self.scroll_offset = 0.;
@@ -572,26 +679,22 @@ impl Render for TerminalView {
                 cx.notify();
             }))
             .on_action(cx.listener(|view, _: &SendTab, _window, cx| {
-                view.scroll_offset = 0.;
-                view.backend.write_input(b"\t");
+                view.send_input(b"\t");
                 cx.notify();
             }))
             .on_action(cx.listener(|view, _: &SendTabPrev, _window, cx| {
-                view.scroll_offset = 0.;
-                view.backend.write_input(b"\x1b[Z");
+                view.send_input(b"\x1b[Z");
                 cx.notify();
             }))
             .on_action(cx.listener(|view, _: &CopySelection, _window, cx| {
                 if !view.copy_selection(cx) && CLIPBOARD_SHARES_CONTROL_KEY {
-                    view.scroll_offset = 0.;
-                    view.backend.write_input(b"\x03");
+                    view.send_input(b"\x03");
                 }
                 cx.notify();
             }))
             .on_action(cx.listener(|view, _: &CutSelection, _window, cx| {
                 if !view.copy_selection(cx) && CLIPBOARD_SHARES_CONTROL_KEY {
-                    view.scroll_offset = 0.;
-                    view.backend.write_input(b"\x18");
+                    view.send_input(b"\x18");
                 }
                 cx.notify();
             }))
@@ -772,6 +875,54 @@ impl Render for TerminalView {
                     .flex_col()
                     .relative()
                     .child(canvas(measure, paint).w_full().flex_1().min_h_0())
+                    .when(playing, |this| {
+                        this.child(
+                            div()
+                                .id("macro-playing")
+                                .absolute()
+                                .bottom(px(10.))
+                                .right(px(14.))
+                                .flex()
+                                .items_center()
+                                .gap_1p5()
+                                .px_2()
+                                .py_1()
+                                .rounded_md()
+                                .bg(hsla(0., 0., 0.16, 0.9))
+                                .text_xs()
+                                .text_color(hsla(0., 0., 0.85, 1.))
+                                .cursor_pointer()
+                                .hover(|style| style.bg(hsla(0., 0., 0.22, 0.95)))
+                                .on_click(cx.listener(|view, _, _, cx| view.stop_macro(cx)))
+                                .child(Icon::new(Lucide::Play).xsmall())
+                                .child("Playing macro")
+                                .child(div().text_color(hsla(0., 0.75, 0.65, 1.)).child("Stop")),
+                        )
+                    })
+                    .when(recording, |this| {
+                        this.child(
+                            div()
+                                .absolute()
+                                .top(px(6.))
+                                .left(px(14.))
+                                .flex()
+                                .items_center()
+                                .gap_1p5()
+                                .px_2()
+                                .py_1()
+                                .rounded_md()
+                                .bg(hsla(0., 0., 0.16, 0.9))
+                                .text_xs()
+                                .text_color(hsla(0., 0., 0.85, 1.))
+                                .child(
+                                    div()
+                                        .size(px(8.))
+                                        .rounded_full()
+                                        .bg(hsla(0., 0.75, 0.55, 1.)),
+                                )
+                                .child("Recording macro"),
+                        )
+                    })
                     .when(scrolled_lines > 0, |this| {
                         this.child(
                             div()

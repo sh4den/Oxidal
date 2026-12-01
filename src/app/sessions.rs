@@ -98,6 +98,7 @@ impl OxidalApp {
             self.selected_session = None;
         }
         let tab_count_before = self.tabs.len();
+        self.save_recording_before_closing(|_, tab| tab.session_id == Some(id), cx);
         self.tabs.retain(|t| t.session_id != Some(id));
         if self.tabs.len() != tab_count_before {
             self.active_tab = if self.tabs.is_empty() { None } else { Some(0) };

@@ -38,12 +38,10 @@ impl SidebarPane {
 impl Render for SidebarPane {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.app
-            .update(cx, |app, cx| {
-                if app.effective_sidebar_mode() == SidebarMode::Explorer {
-                    app.render_explorer_panel(cx).into_any_element()
-                } else {
-                    app.render_sessions_panel(cx).into_any_element()
-                }
+            .update(cx, |app, cx| match app.effective_sidebar_mode() {
+                SidebarMode::Explorer => app.render_explorer_panel(cx).into_any_element(),
+                SidebarMode::Macros => app.render_macros_panel(cx).into_any_element(),
+                SidebarMode::Sessions => app.render_sessions_panel(cx).into_any_element(),
             })
             .unwrap_or_else(|_| div().into_any_element())
     }
@@ -154,6 +152,7 @@ impl OxidalApp {
         let mode = self.effective_sidebar_mode();
         let sessions_active = !self.sidebar_collapsed && mode == SidebarMode::Sessions;
         let explorer_active = !self.sidebar_collapsed && mode == SidebarMode::Explorer;
+        let macros_active = !self.sidebar_collapsed && mode == SidebarMode::Macros;
         let has_explorer = self.active_sftp_panel().is_some();
 
         v_flex()
@@ -184,6 +183,14 @@ impl OxidalApp {
                     cx,
                 ))
             })
+            .child(self.render_rail_item(
+                "sidebar-macros",
+                Icon::new(Lucide::ListVideo),
+                "Macros",
+                macros_active,
+                SidebarMode::Macros,
+                cx,
+            ))
             .child(div().flex_1())
             .child(
                 Button::new("sidebar-collapse")

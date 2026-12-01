@@ -7,4 +7,4 @@ pub mod stats;
 pub mod telnet;
 pub mod view;
 
-pub use view::TerminalView;
+pub use view::{TerminalEvent, TerminalView};
