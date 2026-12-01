@@ -7,6 +7,7 @@ mod credentials;
 mod dialog_window;
 mod forms;
 mod host_keys;
+mod macros;
 mod proxy;
 mod session;
 mod session_dialog;

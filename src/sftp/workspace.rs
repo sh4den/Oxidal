@@ -69,6 +69,25 @@ impl SftpWorkspace {
         )
     }
 
+    pub fn s3(
+        target: super::S3Target,
+        show_hidden: bool,
+        on_show_hidden_changed: impl Fn(bool, &mut gpui_kit::App) + Clone + 'static,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let label = SharedString::from(target.label());
+        let client = super::spawn_s3(target);
+        Self::with_client(
+            label,
+            client,
+            show_hidden,
+            on_show_hidden_changed,
+            window,
+            cx,
+        )
+    }
+
     fn with_client(
         label: SharedString,
         client: super::SftpClient,

@@ -13,12 +13,14 @@ use gpui_kit::component::{
 use crate::app::OxidalApp;
 
 mod about;
+mod macros;
 mod session_list;
 mod sidebar;
 mod title_bar;
 mod welcome;
 mod workspace;
 
+pub(super) use macros::open_macro_editor;
 pub(super) use sidebar::SidebarPane;
 
 impl Render for OxidalApp {

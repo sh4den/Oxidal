@@ -103,3 +103,54 @@ fn default_names_fall_back_without_a_host() {
         "Local shell"
     );
 }
+
+fn nested(name: &str, parent: Option<&SessionFolder>) -> SessionFolder {
+    let mut folder = SessionFolder::new(name);
+    folder.parent_id = parent.map(|p| p.id);
+    folder
+}
+
+#[test]
+fn folders_without_a_parent_field_load_at_the_root() {
+    let folder: SessionFolder =
+        serde_json::from_str(r#"{"id":"6f1c2c4e-7f43-4d0e-9a55-3c0f8f7c1d2a","name":"Prod"}"#)
+            .expect("folder");
+    assert_eq!(folder.parent_id, None);
+}
+
+#[test]
+fn folder_tree_order_paths_and_ancestry() {
+    let prod = nested("Prod", None);
+    let web = nested("Web", Some(&prod));
+    let eu = nested("EU", Some(&web));
+    let lab = nested("Lab", None);
+    let folders = vec![eu.clone(), lab.clone(), web.clone(), prod.clone()];
+
+    let order: Vec<&str> = folders_in_tree_order(&folders)
+        .into_iter()
+        .map(|f| f.name.as_str())
+        .collect();
+    assert_eq!(order, ["Lab", "Prod", "Web", "EU"]);
+    assert_eq!(folder_path(&folders, eu.id), "Prod / Web / EU");
+    assert!(folder_is_within(&folders, eu.id, prod.id));
+    assert!(folder_is_within(&folders, prod.id, prod.id));
+    assert!(!folder_is_within(&folders, prod.id, eu.id));
+    assert!(!folder_is_within(&folders, lab.id, prod.id));
+}
+
+#[test]
+fn repairing_the_tree_drops_dangling_parents_and_breaks_cycles() {
+    let mut a = nested("a", None);
+    let b = nested("b", Some(&a));
+    a.parent_id = Some(b.id);
+    let mut orphan = nested("orphan", None);
+    orphan.parent_id = Some(uuid::Uuid::new_v4());
+    let mut folders = vec![a, b, orphan];
+
+    repair_folder_tree(&mut folders);
+
+    assert_eq!(folders[2].parent_id, None);
+    let roots = folders.iter().filter(|f| f.parent_id.is_none()).count();
+    assert_eq!(roots, 2);
+    assert_eq!(folders_in_tree_order(&folders).len(), 3);
+}

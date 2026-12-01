@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Oxidal
-Comment=Cross-platform SSH, SFTP, FTP and serial terminal client
+Comment=Cross-platform SSH, SFTP, FTP, S3 and serial terminal client
 Exec=oxidal
 Icon=oxidal
 Terminal=false
