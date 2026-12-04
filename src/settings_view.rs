@@ -17,6 +17,8 @@ use gpui_kit::{
     StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, px,
 };
 
+use crate::credentials::Protection;
+use crate::master_password::{self, Action, ProtectionState};
 use crate::settings::{self, AppSettings, EditUploadMode, RemoteOpenMode};
 use crate::terminal::grid::TerminalPalette;
 use crate::theme::{ColorSlot, GROUPS, ThemeSettings, all_slots};
@@ -28,16 +30,23 @@ enum Section {
     Theme,
     Terminal,
     Files,
+    Security,
 }
 
 impl Section {
-    const ALL: &'static [Section] = &[Section::Theme, Section::Terminal, Section::Files];
+    const ALL: &'static [Section] = &[
+        Section::Theme,
+        Section::Terminal,
+        Section::Files,
+        Section::Security,
+    ];
 
     fn label(self) -> &'static str {
         match self {
             Section::Theme => "Theme",
             Section::Terminal => "Terminal",
             Section::Files => "Files",
+            Section::Security => "Security",
         }
     }
 }
@@ -142,6 +151,9 @@ impl SettingsView {
         }
 
         cx.observe_global::<AppSettings>(|_, cx| cx.notify())
+            .detach();
+        master_password::refresh(cx);
+        cx.observe_global::<ProtectionState>(|_, cx| cx.notify())
             .detach();
         // Keeps the font preview in step with the picker and the size box.
         cx.observe(&font_select, |_, _, cx| cx.notify()).detach();
@@ -864,12 +876,52 @@ impl SettingsView {
     }
 }
 
+impl SettingsView {
+    fn render_security(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let muted = cx.theme().muted_foreground;
+        let protection = cx.global::<ProtectionState>().0;
+        let actions: &[(&str, Action)] = match protection {
+            Protection::Off => &[("Set master password", Action::Set)],
+            Protection::Locked => &[("Unlock", Action::Unlock)],
+            Protection::Unlocked => &[("Change", Action::Change), ("Turn off", Action::Remove)],
+        };
+        let buttons = h_flex()
+            .gap_1p5()
+            .children(actions.iter().map(|&(label, action)| {
+                Button::new(label)
+                    .outline()
+                    .small()
+                    .label(label)
+                    .on_click(move |_, _, cx| {
+                        master_password::open(action, cx, |_| {});
+                    })
+            }));
+
+        v_flex()
+            .gap_5()
+            .max_w(px(560.))
+            .when(protection == Protection::Off, |this| {
+                this.child(master_password::recommendation(cx))
+            })
+            .child(field(
+                "Master password",
+                Some(
+                    "Encrypts saved passwords, key passphrases and S3 keys. Oxidal asks for it \
+                     once, the first time it needs them after starting.",
+                ),
+                buttons,
+                muted,
+            ))
+    }
+}
+
 impl Render for SettingsView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let body = match self.section {
             Section::Theme => self.render_theme(cx).into_any_element(),
             Section::Terminal => self.render_terminal(cx).into_any_element(),
             Section::Files => self.render_files(cx).into_any_element(),
+            Section::Security => self.render_security(cx).into_any_element(),
         };
 
         v_flex().size_full().child(self.render_tabs(cx)).child(

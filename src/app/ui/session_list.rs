@@ -219,11 +219,8 @@ impl OxidalApp {
                             .xsmall()
                             .icon(IconName::Settings2)
                             .tooltip("Edit")
-                            .on_click(cx.listener(move |view, _, _window, cx| {
-                                let Some(session) = view.session_with_secrets(id) else {
-                                    return;
-                                };
-                                view.open_session_window(Some(session), cx);
+                            .on_click(cx.listener(move |view, _, window, cx| {
+                                view.edit_session(id, window, cx);
                             })),
                     )
                     .child(
@@ -645,8 +642,8 @@ impl OxidalApp {
                                     .xsmall()
                                     .icon(IconName::Plus)
                                     .tooltip("New Session")
-                                    .on_click(cx.listener(|view, _, _window, cx| {
-                                        view.open_session_window(None, cx);
+                                    .on_click(cx.listener(|view, _, window, cx| {
+                                        view.new_session(window, cx);
                                     })),
                             ),
                     ),

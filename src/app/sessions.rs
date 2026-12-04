@@ -1,8 +1,9 @@
+use crate::master_password::{self, Action};
 use crate::session::{self, Session, SessionFolder};
 use crate::session_dialog;
 use secrecy::{ExposeSecret as _, SecretString};
 
-use gpui_kit::Context;
+use gpui_kit::{Context, Window};
 
 use uuid::Uuid;
 
@@ -60,6 +61,40 @@ impl OxidalApp {
         if let Some(handle) = session_dialog::open_session_window(existing, folders, weak_app, cx) {
             self.session_windows.insert(key, handle);
         }
+    }
+
+    pub(super) fn when_unlocked(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        then: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        if !crate::credentials::is_locked() {
+            then(self, window, cx);
+            return;
+        }
+        if let Some(handle) = self.unlock_window.take() {
+            let _ = handle.update(cx, |_, window, _| window.remove_window());
+        }
+        let app = cx.weak_entity();
+        let main_window = window.window_handle();
+        self.unlock_window = master_password::open(Action::Unlock, cx, move |cx| {
+            let _ = main_window.update(cx, |_, window, cx| {
+                let _ = app.update(cx, |app, cx| then(app, window, cx));
+            });
+        });
+    }
+
+    pub(super) fn edit_session(&mut self, id: Uuid, window: &mut Window, cx: &mut Context<Self>) {
+        self.when_unlocked(window, cx, move |app, _, cx| {
+            if let Some(session) = app.session_with_secrets(id) {
+                app.open_session_window(Some(session), cx);
+            }
+        });
+    }
+
+    pub(super) fn new_session(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.when_unlocked(window, cx, |app, _, cx| app.open_session_window(None, cx));
     }
 
     pub fn add_session(&mut self, new_session: Session, cx: &mut Context<Self>) {

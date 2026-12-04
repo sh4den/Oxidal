@@ -70,8 +70,8 @@ impl OxidalApp {
                     .when(selected.is_some(), |b| b.outline())
                     .icon(IconName::Plus)
                     .label("New Session")
-                    .on_click(cx.listener(|view, _, _, cx| {
-                        view.open_session_window(None, cx);
+                    .on_click(cx.listener(|view, _, window, cx| {
+                        view.new_session(window, cx);
                     })),
             );
 

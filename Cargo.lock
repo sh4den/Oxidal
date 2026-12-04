@@ -7,10 +7,13 @@ name = "Oxidal"
 version = "1.3.0"
 dependencies = [
  "anyhow",
+ "argon2",
  "async-channel",
+ "chacha20poly1305",
  "chrono",
  "dirs 7.0.0",
  "futures",
+ "getrandom 0.4.3",
  "gpui-kit",
  "gpui-pre",
  "keyring",
@@ -402,6 +405,7 @@ dependencies = [
  "blake2",
  "cpufeatures 0.3.1",
  "password-hash",
+ "zeroize",
 ]
 
 [[package]]
@@ -1164,6 +1168,18 @@ dependencies = [
  "cpufeatures 0.3.1",
  "rand_core 0.10.1",
  "zeroize",
+]
+
+[[package]]
+name = "chacha20poly1305"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9b89e1c441e926b9c82a8d023f6e1b7ae0adcfaa7d621814e4d60789bac751cb"
+dependencies = [
+ "aead",
+ "chacha20",
+ "cipher 0.5.2",
+ "poly1305",
 ]
 
 [[package]]

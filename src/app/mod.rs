@@ -79,6 +79,7 @@ pub struct OxidalApp {
     sidebar_pane: Option<Entity<SidebarPane>>,
     macros: Vec<crate::macros::Macro>,
     recording: Option<gpui_kit::WeakEntity<TerminalView>>,
+    unlock_window: Option<WindowHandle<Root>>,
 }
 
 impl OxidalApp {
@@ -167,6 +168,7 @@ impl OxidalApp {
             sidebar_pane: None,
             macros: crate::macros::load_macros(),
             recording: None,
+            unlock_window: None,
         }
     }
 }

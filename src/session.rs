@@ -523,7 +523,7 @@ impl Session {
     }
 
     pub fn ensure_secrets(&mut self) {
-        if self.secrets_loaded {
+        if self.secrets_loaded || crate::credentials::is_locked() {
             return;
         }
         if let Some(password) = crate::credentials::load_password(self.id) {

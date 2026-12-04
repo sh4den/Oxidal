@@ -64,6 +64,20 @@ impl OxidalApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let needs_secrets = self
+            .sessions
+            .iter()
+            .any(|s| s.id == id && !matches!(s.kind, SessionKind::Local | SessionKind::Serial));
+        if needs_secrets {
+            self.when_unlocked(window, cx, move |app, window, cx| {
+                app.open_session_tab(id, window, cx);
+            });
+        } else {
+            self.open_session_tab(id, window, cx);
+        }
+    }
+
+    fn open_session_tab(&mut self, id: Uuid, window: &mut Window, cx: &mut Context<Self>) {
         let Some(target) = self.session_with_secrets(id) else {
             return;
         };
