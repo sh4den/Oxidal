@@ -1,3 +1,4 @@
+use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Root, Sizable as _,
     button::{Button, ButtonVariants as _},
@@ -6,12 +7,14 @@ use gpui_kit::component::{
     v_flex,
 };
 use gpui_kit::{
-    App, AppContext as _, Context, Entity, Focusable as _, Global, IntoElement, ParentElement as _,
-    Render, Styled as _, Window, WindowHandle, div, prelude::FluentBuilder as _, px,
+    App, AppContext as _, Context, Entity, Focusable as _, FontWeight, Global, IntoElement,
+    ParentElement as _, Render, Styled as _, Window, WindowHandle, div,
+    prelude::FluentBuilder as _, px,
 };
 use secrecy::SecretString;
 
 use crate::credentials::{self, Protection};
+use crate::settings::{self, AppSettings};
 
 const MIN_LENGTH: usize = 12;
 
@@ -96,6 +99,158 @@ pub fn recommendation(cx: &App) -> impl IntoElement {
              Touch ID every time an app reads a saved password. Using them only to sign in isn't \
              enough: malware running under your account could still read your saved passwords.",
         ))
+}
+
+pub fn suggest_once(cx: &mut App) {
+    if cx.global::<AppSettings>().master_password_suggested
+        || credentials::protection() != Protection::Off
+    {
+        return;
+    }
+    if open_suggestion(cx).is_some() {
+        cx.global_mut::<AppSettings>().master_password_suggested = true;
+        settings::save_settings(cx.global::<AppSettings>());
+    }
+}
+
+fn benefit(icon: Lucide, title: &'static str, text: &'static str, cx: &App) -> impl IntoElement {
+    h_flex()
+        .gap_3()
+        .items_start()
+        .child(
+            div()
+                .flex_none()
+                .p_2()
+                .rounded_lg()
+                .bg(cx.theme().primary.opacity(0.12))
+                .text_color(cx.theme().primary)
+                .child(Icon::new(icon).with_size(px(18.))),
+        )
+        .child(
+            v_flex()
+                .flex_1()
+                .min_w_0()
+                .gap_0p5()
+                .child(div().font_weight(FontWeight::SEMIBOLD).child(title))
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(cx.theme().muted_foreground)
+                        .child(text),
+                ),
+        )
+}
+
+fn open_suggestion(cx: &mut App) -> Option<WindowHandle<Root>> {
+    let set = |cx: &mut App| {
+        open(Action::Set, cx, |_| {});
+    };
+    crate::dialog_window::open(
+        "Protect Your Passwords",
+        px(480.),
+        cx,
+        move |dialog, _, cx| {
+            let theme = cx.theme();
+            dialog
+            .child(
+                v_flex()
+                    .items_center()
+                    .gap_3()
+                    .pt_4()
+                    .pb_2()
+                    .child(
+                        div()
+                            .p_4()
+                            .rounded_full()
+                            .bg(theme.primary.opacity(0.12))
+                            .text_color(theme.primary)
+                            .child(Icon::new(Lucide::ShieldCheck).with_size(px(40.))),
+                    )
+                    .child(
+                        h_flex()
+                            .gap_1p5()
+                            .px_2p5()
+                            .py_0p5()
+                            .rounded_full()
+                            .bg(theme.warning.opacity(0.2))
+                            .text_xs()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(
+                                Icon::new(IconName::TriangleAlert)
+                                    .xsmall()
+                                    .text_color(theme.warning),
+                            )
+                            .child("Strongly recommended"),
+                    )
+                    .child(
+                        div()
+                            .text_xl()
+                            .font_weight(FontWeight::BOLD)
+                            .child("Set a master password"),
+                    )
+                    .child(
+                        div()
+                            .max_w(px(380.))
+                            .text_center()
+                            .text_color(theme.muted_foreground)
+                            .child(
+                                "Without one, malware running under your account could read the \
+                                 passwords you save in Oxidal.",
+                            ),
+                    ),
+            )
+            .child(
+                v_flex()
+                    .gap_4()
+                    .p_4()
+                    .rounded_lg()
+                    .border_1()
+                    .border_color(theme.border)
+                    .child(benefit(
+                        Lucide::Bug,
+                        "Useless to password stealers",
+                        "Copied passwords stay encrypted without your master password.",
+                        cx,
+                    ))
+                    .child(benefit(
+                        Lucide::LockKeyhole,
+                        "Strong encryption",
+                        "Argon2id and XChaCha20-Poly1305 protect every saved secret.",
+                        cx,
+                    ))
+                    .child(benefit(
+                        Lucide::KeyRound,
+                        "Asked once per launch",
+                        "Enter it the first time you connect after starting Oxidal.",
+                        cx,
+                    )),
+            )
+            .child(
+                div()
+                    .text_xs()
+                    .text_center()
+                    .text_color(theme.muted_foreground)
+                    .child("You can also set it later in Settings > Security."),
+            )
+            .button(
+                Button::new("later")
+                    .ghost()
+                    .label("Not now")
+                    .on_click(|_, window, _| window.remove_window()),
+            )
+            .button(
+                Button::new("set-master-password")
+                    .primary()
+                    .icon(Icon::new(Lucide::ShieldCheck))
+                    .label("Set master password")
+                    .on_click(move |_, window, cx| {
+                        set(cx);
+                        window.remove_window();
+                    }),
+            )
+            .on_ok(move |_, cx| set(cx))
+        },
+    )
 }
 
 type OnDone = Box<dyn FnOnce(&mut App)>;

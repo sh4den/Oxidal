@@ -91,5 +91,6 @@ fn main() {
             cx.new(|cx| Root::new(view, window, cx))
         })
         .expect("failed to open window");
+        master_password::suggest_once(cx);
     });
 }
