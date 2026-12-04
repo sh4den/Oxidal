@@ -1338,7 +1338,7 @@ impl SftpPanel {
                 Button::new("sftp-refresh")
                     .ghost()
                     .xsmall()
-                    .icon(IconName::Redo2)
+                    .icon(Icon::new(Lucide::RefreshCw))
                     .tooltip("Refresh")
                     .on_click(cx.listener(|panel, _, _, cx| panel.refresh(cx))),
             )

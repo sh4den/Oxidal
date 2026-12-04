@@ -173,6 +173,14 @@ impl OxidalApp {
                 SidebarMode::Sessions,
                 cx,
             ))
+            .child(self.render_rail_item(
+                "sidebar-macros",
+                Icon::new(Lucide::Keyboard),
+                "Macros",
+                macros_active,
+                SidebarMode::Macros,
+                cx,
+            ))
             .when(has_explorer, |this| {
                 this.child(self.render_rail_item(
                     "sidebar-explorer",
@@ -183,14 +191,6 @@ impl OxidalApp {
                     cx,
                 ))
             })
-            .child(self.render_rail_item(
-                "sidebar-macros",
-                Icon::new(Lucide::ListVideo),
-                "Macros",
-                macros_active,
-                SidebarMode::Macros,
-                cx,
-            ))
             .child(div().flex_1())
             .child(
                 Button::new("sidebar-collapse")

@@ -8,6 +8,7 @@ mod dialog_window;
 mod forms;
 mod host_keys;
 mod macros;
+mod master_password;
 mod proxy;
 mod session;
 mod session_dialog;
@@ -19,6 +20,7 @@ mod tempdir;
 mod terminal;
 mod theme;
 mod update;
+mod vault;
 
 use gpui_kit::component::{Root, TitleBar};
 use gpui_kit::{
@@ -89,5 +91,6 @@ fn main() {
             cx.new(|cx| Root::new(view, window, cx))
         })
         .expect("failed to open window");
+        master_password::suggest_once(cx);
     });
 }

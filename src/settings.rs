@@ -44,6 +44,8 @@ pub struct AppSettings {
     pub theme: ThemeSettings,
     #[serde(default)]
     pub monitor_order: Vec<String>,
+    #[serde(default)]
+    pub master_password_suggested: bool,
 }
 
 fn default_show_column_hint() -> bool {
@@ -83,6 +85,7 @@ impl Default for AppSettings {
             remote_open: None,
             theme: ThemeSettings::default(),
             monitor_order: Vec::new(),
+            master_password_suggested: false,
         }
     }
 }
