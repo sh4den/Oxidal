@@ -8374,14 +8374,14 @@
     {
         "type": "archive",
         "archive-type": "tar-gzip",
-        "url": "https://static.crates.io/crates/rust-s3/rust-s3-0.38.0.crate",
-        "sha256": "15d4ed794cdfede6c59f81d485cae6bb63f47a7e35d190148d40754f783073c4",
-        "dest": "cargo/vendor/rust-s3-0.38.0"
+        "url": "https://static.crates.io/crates/rust-s3/rust-s3-0.39.0.crate",
+        "sha256": "56474f5368500452cf5781eecbe3e99585857f1cf6eae31ec00c79ac58b3d106",
+        "dest": "cargo/vendor/rust-s3-0.39.0"
     },
     {
         "type": "inline",
-        "contents": "{\"package\": \"15d4ed794cdfede6c59f81d485cae6bb63f47a7e35d190148d40754f783073c4\", \"files\": {}}",
-        "dest": "cargo/vendor/rust-s3-0.38.0",
+        "contents": "{\"package\": \"56474f5368500452cf5781eecbe3e99585857f1cf6eae31ec00c79ac58b3d106\", \"files\": {}}",
+        "dest": "cargo/vendor/rust-s3-0.39.0",
         "dest-filename": ".cargo-checksum.json"
     },
     {
