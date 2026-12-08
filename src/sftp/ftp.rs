@@ -3,6 +3,8 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use jiff::civil::{Date, Time};
+use jiff::tz::TimeZone;
 use rustls::pki_types::ServerName;
 use secrecy::{ExposeSecret as _, SecretString};
 use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader};
@@ -704,8 +706,10 @@ impl Connection {
                     Err(err) => return Err(err),
                 }
             };
-            let now = chrono::Utc::now();
-            parse_listing(&raw, |line| parse_list_line(line, now))
+            let today = jiff::Timestamp::now()
+                .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                .date();
+            parse_listing(&raw, |line| parse_list_line(line, today))
         };
 
         let entries: Vec<SftpEntry> = entries
@@ -1466,10 +1470,42 @@ fn parse_mlsd_line(line: &str) -> Option<SftpEntry> {
     Some(entry)
 }
 
+fn civil_date(year: i32, month: u32, day: u32) -> Option<Date> {
+    Date::new(
+        year.try_into().ok()?,
+        month.try_into().ok()?,
+        day.try_into().ok()?,
+    )
+    .ok()
+}
+
+fn utc_seconds(date: Date, hour: u32, minute: u32, second: u32) -> Option<u64> {
+    let time = Time::new(
+        hour.try_into().ok()?,
+        minute.try_into().ok()?,
+        second.try_into().ok()?,
+        0,
+    )
+    .ok()?;
+    let zoned = date
+        .to_datetime(time)
+        .to_zoned_datetime(TimeZone::UTC)
+        .ok()?;
+    u64::try_from(zoned.timestamp().as_second()).ok()
+}
+
 fn parse_mlsd_time(value: &str) -> Option<u64> {
     let stamp = value.get(..14)?;
-    let parsed = chrono::NaiveDateTime::parse_from_str(stamp, "%Y%m%d%H%M%S").ok()?;
-    u64::try_from(parsed.and_utc().timestamp()).ok()
+    if !stamp.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let field = |range: std::ops::Range<usize>| stamp[range].parse::<u32>().ok();
+    let date = civil_date(
+        i32::try_from(field(0..4)?).ok()?,
+        field(4..6)?,
+        field(6..8)?,
+    )?;
+    utc_seconds(date, field(8..10)?, field(10..12)?, field(12..14)?)
 }
 
 fn tokens(line: &str) -> Vec<(usize, &str)> {
@@ -1502,8 +1538,8 @@ fn month_number(token: &str) -> Option<u32> {
         .map(|ix| ix as u32 + 1)
 }
 
-fn parse_list_line(line: &str, now: chrono::DateTime<chrono::Utc>) -> Option<SftpEntry> {
-    parse_unix_line(line, now).or_else(|| parse_dos_line(line))
+fn parse_list_line(line: &str, today: Date) -> Option<SftpEntry> {
+    parse_unix_line(line, today).or_else(|| parse_dos_line(line))
 }
 
 fn parse_mode(perms: &str) -> Option<u32> {
@@ -1521,9 +1557,7 @@ fn parse_mode(perms: &str) -> Option<u32> {
     Some(mode)
 }
 
-fn parse_unix_line(line: &str, now: chrono::DateTime<chrono::Utc>) -> Option<SftpEntry> {
-    use chrono::{Datelike as _, NaiveDate, NaiveTime};
-
+fn parse_unix_line(line: &str, today: Date) -> Option<SftpEntry> {
     let parts = tokens(line);
     let perms = parts.first()?.1;
     let kind = perms.chars().next()?;
@@ -1543,14 +1577,14 @@ fn parse_unix_line(line: &str, now: chrono::DateTime<chrono::Utc>) -> Option<Sft
     let mut name = line[name_start..].to_string();
 
     let modified = if let Some((hour, minute)) = year_or_time.split_once(':') {
-        let time = NaiveTime::from_hms_opt(hour.parse().ok()?, minute.parse().ok()?, 0)?;
-        let mut date = NaiveDate::from_ymd_opt(now.year(), month, day)?;
-        if date > now.date_naive() + chrono::Days::new(1) {
-            date = NaiveDate::from_ymd_opt(now.year() - 1, month, day)?;
+        let year = i32::from(today.year());
+        let mut date = civil_date(year, month, day)?;
+        if date > today.tomorrow().ok()? {
+            date = civil_date(year - 1, month, day)?;
         }
-        date.and_time(time)
+        utc_seconds(date, hour.parse().ok()?, minute.parse().ok()?, 0)
     } else {
-        NaiveDate::from_ymd_opt(year_or_time.parse().ok()?, month, day)?.and_time(NaiveTime::MIN)
+        utc_seconds(civil_date(year_or_time.parse().ok()?, month, day)?, 0, 0, 0)
     };
 
     let is_symlink = kind == 'l';
@@ -1563,7 +1597,7 @@ fn parse_unix_line(line: &str, now: chrono::DateTime<chrono::Utc>) -> Option<Sft
     entry.is_dir = kind == 'd';
     entry.is_symlink = is_symlink;
     entry.size = size;
-    entry.modified = u64::try_from(modified.and_utc().timestamp()).ok();
+    entry.modified = modified;
     entry.permissions = Some(mode);
     entry.owner = between.first().map(|(_, owner)| owner.to_string());
     entry.group = between.get(1).map(|(_, group)| group.to_string());
@@ -1571,8 +1605,6 @@ fn parse_unix_line(line: &str, now: chrono::DateTime<chrono::Utc>) -> Option<Sft
 }
 
 fn parse_dos_line(line: &str) -> Option<SftpEntry> {
-    use chrono::{NaiveDate, NaiveTime};
-
     let parts = tokens(line);
     let (_, date) = *parts.first()?;
     let (_, time) = *parts.get(1)?;
@@ -1600,8 +1632,7 @@ fn parse_dos_line(line: &str) -> Option<SftpEntry> {
     } else if !pm && hour == 12 && upper.ends_with("AM") {
         hour = 0;
     }
-    let time = NaiveTime::from_hms_opt(hour, minute.parse().ok()?, 0)?;
-    let modified = NaiveDate::from_ymd_opt(year, month, day)?.and_time(time);
+    let modified = utc_seconds(civil_date(year, month, day)?, hour, minute.parse().ok()?, 0);
 
     let mut entry = empty_entry(line[name_start..].to_string());
     if size_or_dir.eq_ignore_ascii_case("<DIR>") {
@@ -1609,7 +1640,7 @@ fn parse_dos_line(line: &str) -> Option<SftpEntry> {
     } else {
         entry.size = size_or_dir.replace(',', "").parse().ok()?;
     }
-    entry.modified = u64::try_from(modified.and_utc().timestamp()).ok();
+    entry.modified = modified;
     Some(entry)
 }
 

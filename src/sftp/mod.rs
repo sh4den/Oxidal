@@ -517,10 +517,11 @@ pub fn format_size(bytes: u64) -> String {
 }
 
 pub fn format_modified(unix_secs: u64) -> String {
-    match chrono::DateTime::from_timestamp(unix_secs as i64, 0) {
-        Some(dt) => dt.format("%Y-%m-%d %H:%M").to_string(),
-        None => String::new(),
-    }
+    i64::try_from(unix_secs)
+        .ok()
+        .and_then(|secs| jiff::Timestamp::from_second(secs).ok())
+        .map(|time| time.strftime("%Y-%m-%d %H:%M").to_string())
+        .unwrap_or_default()
 }
 
 pub fn format_kind(entry: &SftpEntry) -> String {

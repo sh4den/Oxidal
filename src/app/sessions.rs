@@ -58,9 +58,13 @@ impl OxidalApp {
         }
         let weak_app = cx.entity().downgrade();
         let folders = self.folders.clone();
-        if let Some(handle) = session_dialog::open_session_window(existing, folders, weak_app, cx) {
-            self.session_windows.insert(key, handle);
-        }
+        let opened = session_dialog::open_session_window(existing, folders, weak_app, cx);
+        cx.spawn(async move |this, cx| {
+            if let Ok(handle) = opened.await {
+                let _ = this.update(cx, |app, _| app.session_windows.insert(key, handle));
+            }
+        })
+        .detach();
     }
 
     pub(super) fn when_unlocked(
@@ -78,11 +82,17 @@ impl OxidalApp {
         }
         let app = cx.weak_entity();
         let main_window = window.window_handle();
-        self.unlock_window = master_password::open(Action::Unlock, cx, move |cx| {
+        let opened = master_password::open(Action::Unlock, cx, move |cx| {
             let _ = main_window.update(cx, |_, window, cx| {
                 let _ = app.update(cx, |app, cx| then(app, window, cx));
             });
         });
+        cx.spawn(async move |this, cx| {
+            if let Ok(handle) = opened.await {
+                let _ = this.update(cx, |app, _| app.unlock_window = Some(handle));
+            }
+        })
+        .detach();
     }
 
     pub(super) fn edit_session(&mut self, id: Uuid, window: &mut Window, cx: &mut Context<Self>) {

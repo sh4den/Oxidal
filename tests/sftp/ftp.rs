@@ -1,22 +1,38 @@
 use super::*;
 
-fn now() -> chrono::DateTime<chrono::Utc> {
-    chrono::NaiveDate::from_ymd_opt(2026, 3, 10)
-        .unwrap()
-        .and_hms_opt(12, 0, 0)
-        .unwrap()
-        .and_utc()
+fn now() -> Date {
+    Date::new(2026, 3, 10).unwrap()
 }
 
 fn timestamp(y: i32, mo: u32, d: u32, h: u32, mi: u32) -> Option<u64> {
-    Some(
-        chrono::NaiveDate::from_ymd_opt(y, mo, d)
-            .unwrap()
-            .and_hms_opt(h, mi, 0)
-            .unwrap()
-            .and_utc()
-            .timestamp() as u64,
-    )
+    let days = (y - 1970) as i64 * 365 + leap_days_before(y) + day_of_year(y, mo, d) as i64;
+    Some((days * 86_400 + h as i64 * 3_600 + mi as i64 * 60) as u64)
+}
+
+fn is_leap(y: i32) -> bool {
+    y % 4 == 0 && (y % 100 != 0 || y % 400 == 0)
+}
+
+fn leap_days_before(y: i32) -> i64 {
+    (1970..y).filter(|&year| is_leap(year)).count() as i64
+}
+
+fn day_of_year(y: i32, mo: u32, d: u32) -> u32 {
+    let months = [
+        31,
+        if is_leap(y) { 29 } else { 28 },
+        31,
+        30,
+        31,
+        30,
+        31,
+        31,
+        30,
+        31,
+        30,
+        31,
+    ];
+    months[..mo as usize - 1].iter().sum::<u32>() + d - 1
 }
 
 #[test]

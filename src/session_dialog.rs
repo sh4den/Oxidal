@@ -19,7 +19,7 @@ use gpui_kit::{
     App, AppContext as _, Bounds, Context, Entity, FocusHandle, Focusable as _,
     InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, PathPromptOptions,
     Render, ScrollHandle, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription,
-    TitlebarOptions, WeakEntity, Window, WindowBounds, WindowHandle, WindowOptions, div,
+    Task, TitlebarOptions, WeakEntity, Window, WindowBounds, WindowHandle, WindowOptions, div,
     prelude::FluentBuilder as _, px, size,
 };
 use secrecy::{ExposeSecret as _, SecretString};
@@ -480,7 +480,7 @@ pub fn open_session_window(
     folders: Vec<SessionFolder>,
     weak_app: WeakEntity<OxidalApp>,
     cx: &mut App,
-) -> Option<WindowHandle<Root>> {
+) -> Task<anyhow::Result<WindowHandle<Root>>> {
     let bounds = Bounds::centered(None, size(px(680.), px(700.)), cx);
     cx.open_window(
         WindowOptions {
@@ -494,13 +494,12 @@ pub fn open_session_window(
             window_min_size: Some(size(px(600.), px(480.))),
             ..Default::default()
         },
-        |window, cx| {
+        move |window, cx| {
             crate::settings::apply_window_appearance(window, cx);
             let view = cx.new(|cx| SessionWindow::new(existing, folders, weak_app, window, cx));
             cx.new(|cx| Root::new(view, window, cx))
         },
     )
-    .ok()
 }
 
 pub struct SessionWindow {

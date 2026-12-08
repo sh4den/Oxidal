@@ -14,7 +14,8 @@ use gpui_kit::component::{
 use gpui_kit::{
     AppContext as _, Context, Div, Entity, FontWeight, Hsla, InteractiveElement as _, IntoElement,
     ParentElement as _, PathPromptOptions, Render, ScrollHandle, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, px,
+    StatefulInteractiveElement as _, Styled as _, TaskExt as _, Window, div,
+    prelude::FluentBuilder as _, px,
 };
 
 use crate::credentials::Protection;
@@ -893,7 +894,7 @@ impl SettingsView {
                     .small()
                     .label(label)
                     .on_click(move |_, _, cx| {
-                        master_password::open(action, cx, |_| {});
+                        master_password::open(action, cx, |_| {}).detach_and_log_err(cx);
                     })
             }));
 

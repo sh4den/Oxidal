@@ -8,7 +8,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::{
     App, AppContext as _, Context, Entity, Focusable as _, FontWeight, Global, IntoElement,
-    ParentElement as _, Render, Styled as _, Window, WindowHandle, div,
+    ParentElement as _, Render, Styled as _, Task, TaskExt as _, Window, WindowHandle, div,
     prelude::FluentBuilder as _, px,
 };
 use secrecy::SecretString;
@@ -107,10 +107,16 @@ pub fn suggest_once(cx: &mut App) {
     {
         return;
     }
-    if open_suggestion(cx).is_some() {
-        cx.global_mut::<AppSettings>().master_password_suggested = true;
-        settings::save_settings(cx.global::<AppSettings>());
-    }
+    let opened = open_suggestion(cx);
+    cx.spawn(async move |cx| {
+        if opened.await.is_ok() {
+            cx.update(|cx| {
+                cx.global_mut::<AppSettings>().master_password_suggested = true;
+                settings::save_settings(cx.global::<AppSettings>());
+            });
+        }
+    })
+    .detach();
 }
 
 fn benefit(icon: Lucide, title: &'static str, text: &'static str, cx: &App) -> impl IntoElement {
@@ -141,11 +147,11 @@ fn benefit(icon: Lucide, title: &'static str, text: &'static str, cx: &App) -> i
         )
 }
 
-fn open_suggestion(cx: &mut App) -> Option<WindowHandle<Root>> {
+fn open_suggestion(cx: &mut App) -> Task<anyhow::Result<WindowHandle<Root>>> {
     let set = |cx: &mut App| {
-        open(Action::Set, cx, |_| {});
+        open(Action::Set, cx, |_| {}).detach_and_log_err(cx);
     };
-    crate::dialog_window::open(
+    crate::dialog_window::spawn(
         "Protect Your Passwords",
         px(480.),
         cx,
@@ -441,8 +447,8 @@ pub fn open(
     action: Action,
     cx: &mut App,
     on_done: impl FnOnce(&mut App) + 'static,
-) -> Option<WindowHandle<Root>> {
-    crate::dialog_window::open_with(action.title(), px(440.), cx, move |window, cx| {
+) -> Task<anyhow::Result<WindowHandle<Root>>> {
+    crate::dialog_window::spawn_with(action.title(), px(440.), cx, move |window, cx| {
         let form = cx.new(|cx| Form::new(action, Box::new(on_done), window, cx));
         move |dialog, _, _| dialog.child(form.clone())
     })

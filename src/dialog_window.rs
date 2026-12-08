@@ -6,8 +6,8 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, AppContext as _, Bounds, Context, FocusHandle, InteractiveElement as _,
     IntoElement, KeyDownEvent, ParentElement as _, Pixels, Render, SharedString,
-    StatefulInteractiveElement as _, Styled as _, TitlebarOptions, Window, WindowBounds,
-    WindowHandle, WindowOptions, actions, canvas, div, px, size,
+    StatefulInteractiveElement as _, Styled as _, Task, TaskExt as _, TitlebarOptions, Window,
+    WindowBounds, WindowHandle, WindowOptions, actions, canvas, div, px, size,
 };
 
 actions!(dialog_window, [Confirm]);
@@ -48,26 +48,41 @@ impl DialogContent {
     }
 }
 
-pub fn open<F>(
+pub fn open<F>(title: impl Into<SharedString>, width: Pixels, cx: &mut App, render: F)
+where
+    F: Fn(DialogContent, &mut Window, &mut App) -> DialogContent + 'static,
+{
+    open_with(title, width, cx, move |_, _| render);
+}
+
+pub fn open_with<I, F>(title: impl Into<SharedString>, width: Pixels, cx: &mut App, init: I)
+where
+    I: FnOnce(&mut Window, &mut App) -> F + 'static,
+    F: Fn(DialogContent, &mut Window, &mut App) -> DialogContent + 'static,
+{
+    spawn_with(title, width, cx, init).detach_and_log_err(cx);
+}
+
+pub fn spawn<F>(
     title: impl Into<SharedString>,
     width: Pixels,
     cx: &mut App,
     render: F,
-) -> Option<WindowHandle<Root>>
+) -> Task<anyhow::Result<WindowHandle<Root>>>
 where
     F: Fn(DialogContent, &mut Window, &mut App) -> DialogContent + 'static,
 {
-    open_with(title, width, cx, move |_, _| render)
+    spawn_with(title, width, cx, move |_, _| render)
 }
 
-pub fn open_with<I, F>(
+pub fn spawn_with<I, F>(
     title: impl Into<SharedString>,
     width: Pixels,
     cx: &mut App,
     init: I,
-) -> Option<WindowHandle<Root>>
+) -> Task<anyhow::Result<WindowHandle<Root>>>
 where
-    I: FnOnce(&mut Window, &mut App) -> F,
+    I: FnOnce(&mut Window, &mut App) -> F + 'static,
     F: Fn(DialogContent, &mut Window, &mut App) -> DialogContent + 'static,
 {
     let title = title.into();
@@ -84,7 +99,7 @@ where
             app_id: Some(crate::APP_ID.to_string()),
             ..Default::default()
         },
-        |window, cx| {
+        move |window, cx| {
             crate::settings::apply_window_appearance(window, cx);
             let focus_handle = cx.focus_handle();
             focus_handle.focus(window, cx);
@@ -108,7 +123,6 @@ where
             cx.new(|cx| Root::new(view, window, cx))
         },
     )
-    .ok()
 }
 
 struct DialogWindow {

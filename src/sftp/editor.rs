@@ -9,7 +9,7 @@ use gpui_kit::component::{
 use gpui_kit::{
     AnyWindowHandle, App, AppContext as _, Bounds, Context, Entity, FontWeight,
     InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Window, WindowBounds, WindowHandle,
+    StatefulInteractiveElement as _, Styled as _, Task, Window, WindowBounds, WindowHandle,
     WindowOptions, actions, div, prelude::FluentBuilder as _, px, size,
 };
 
@@ -63,7 +63,7 @@ pub fn open(
     name: String,
     text: String,
     cx: &mut App,
-) -> anyhow::Result<()> {
+) -> Task<anyhow::Result<WindowHandle<Root>>> {
     let bounds = Bounds::centered(None, size(px(920.), px(720.)), cx);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -72,12 +72,11 @@ pub fn open(
         window_min_size: Some(size(px(480.), px(360.))),
         ..Default::default()
     };
-    cx.open_window(options, |window, cx| {
+    cx.open_window(options, move |window, cx| {
         crate::settings::apply_window_appearance(window, cx);
         let view = cx.new(|cx| EditorWindow::new(client, remote, name, text, window, cx));
         cx.new(|cx| Root::new(view, window, cx))
-    })?;
-    Ok(())
+    })
 }
 
 impl EditorWindow {
@@ -169,8 +168,8 @@ impl EditorWindow {
         let editor_window = self.handle;
         let name = self.name.clone();
 
-        self.close_prompt =
-            crate::dialog_window::open("Unsaved changes", px(420.), cx, move |dialog, _, _| {
+        let opened =
+            crate::dialog_window::spawn("Unsaved changes", px(420.), cx, move |dialog, _, _| {
                 let view = view.clone();
                 dialog
                     .child(format!(
@@ -205,6 +204,12 @@ impl EditorWindow {
                             }),
                     )
             });
+        cx.spawn(async move |this, cx| {
+            if let Ok(handle) = opened.await {
+                let _ = this.update(cx, |editor, _| editor.close_prompt = Some(handle));
+            }
+        })
+        .detach();
     }
 
     fn save(&mut self, cx: &mut Context<Self>) {
