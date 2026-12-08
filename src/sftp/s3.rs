@@ -194,9 +194,8 @@ fn is_not_found(err: &S3Error) -> bool {
 }
 
 fn parse_timestamp(value: &str) -> Option<u64> {
-    chrono::DateTime::parse_from_rfc3339(value)
-        .ok()
-        .and_then(|time| u64::try_from(time.timestamp()).ok())
+    let time: jiff::Timestamp = value.parse().ok()?;
+    u64::try_from(time.as_second()).ok()
 }
 
 fn entry(name: &str, path: String, is_dir: bool, size: u64, modified: Option<u64>) -> SftpEntry {

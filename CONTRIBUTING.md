@@ -4,7 +4,7 @@ Issues and pull requests are welcome. Bug reports with the escape sequences or t
 
 ## Getting set up
 
-Requirements and build instructions live in the [README](README.md#getting-started). Short version: Rust 1.85 or newer, then `cargo run --release`. The first build pulls GPUI from the Zed repository and compiles a large dependency tree, so expect it to take a while.
+Requirements and build instructions live in the [README](README.md#getting-started). Short version: Rust 1.100 or newer, then `cargo run --release`. The first build pulls GPUI from crates.io and compiles a large dependency tree, so expect it to take a while.
 
 Before opening a pull request:
 

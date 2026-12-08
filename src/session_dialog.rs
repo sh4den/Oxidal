@@ -19,7 +19,7 @@ use gpui_kit::{
     App, AppContext as _, Bounds, Context, Entity, FocusHandle, Focusable as _,
     InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, PathPromptOptions,
     Render, ScrollHandle, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription,
-    TitlebarOptions, WeakEntity, Window, WindowBounds, WindowHandle, WindowOptions, div,
+    Task, TitlebarOptions, WeakEntity, Window, WindowBounds, WindowHandle, WindowOptions, div,
     prelude::FluentBuilder as _, px, size,
 };
 use secrecy::{ExposeSecret as _, SecretString};
@@ -480,7 +480,7 @@ pub fn open_session_window(
     folders: Vec<SessionFolder>,
     weak_app: WeakEntity<OxidalApp>,
     cx: &mut App,
-) -> Option<WindowHandle<Root>> {
+) -> Task<anyhow::Result<WindowHandle<Root>>> {
     let bounds = Bounds::centered(None, size(px(680.), px(700.)), cx);
     cx.open_window(
         WindowOptions {
@@ -494,13 +494,12 @@ pub fn open_session_window(
             window_min_size: Some(size(px(600.), px(480.))),
             ..Default::default()
         },
-        |window, cx| {
+        move |window, cx| {
             crate::settings::apply_window_appearance(window, cx);
             let view = cx.new(|cx| SessionWindow::new(existing, folders, weak_app, window, cx));
             cx.new(|cx| Root::new(view, window, cx))
         },
     )
-    .ok()
 }
 
 pub struct SessionWindow {
@@ -513,6 +512,7 @@ pub struct SessionWindow {
     folder_id: Option<Uuid>,
     monitoring: bool,
     legacy_algorithms: bool,
+    post_quantum_only: bool,
     ftp_security: FtpSecurity,
     ftp_active_mode: bool,
     s3_path_style: bool,
@@ -643,6 +643,7 @@ impl SessionWindow {
             folder_id: session.and_then(|s| s.folder_id),
             monitoring: session.is_none_or(|s| s.monitoring),
             legacy_algorithms: session.is_some_and(|s| s.legacy_algorithms),
+            post_quantum_only: session.is_some_and(|s| s.post_quantum_only),
             ftp_security: session.map(|s| s.ftp_security).unwrap_or_default(),
             ftp_active_mode: session.is_some_and(|s| s.ftp_active_mode),
             s3_path_style: session.is_some_and(|s| s.s3_path_style),
@@ -927,7 +928,8 @@ impl SessionWindow {
                 .filter(|v| !v.trim().is_empty()),
             SecretString::from(self.passphrase.read(cx).value().to_string()),
         )
-        .with_legacy_algorithms(self.legacy_algorithms);
+        .with_legacy_algorithms(self.legacy_algorithms)
+        .with_post_quantum_only(self.post_quantum_only);
         let proxy = proxy_config(
             kind,
             self.proxy_host.read(cx).value().trim(),
@@ -1037,6 +1039,7 @@ impl SessionWindow {
         session.color = self.selected_color.read(cx).0;
         session.monitoring = self.monitoring;
         session.legacy_algorithms = self.legacy_algorithms;
+        session.post_quantum_only = self.post_quantum_only;
         session.ftp_security = self.ftp_security;
         session.ftp_active_mode = self.ftp_active_mode;
         if matches!(kind, SessionKind::S3) {
@@ -1394,9 +1397,44 @@ impl SessionWindow {
                         )
                     })
                     .child(self.render_legacy_algorithms(cx))
+                    .child(self.render_post_quantum_only(cx))
                 },
             )
             .into_any_element()
+    }
+
+    fn render_post_quantum_only(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let enabled = self.post_quantum_only;
+        let toggle = |id: &'static str, label: &'static str, value: bool| {
+            Button::new(id)
+                .xsmall()
+                .label(label)
+                .when(enabled == value, |b| b.primary())
+                .when(enabled != value, |b| b.outline())
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.post_quantum_only = value;
+                    this.legacy_algorithms &= !value;
+                    this.test_state = TestState::Idle;
+                    cx.notify();
+                }))
+        };
+
+        v_flex()
+            .gap_1()
+            .child("Post-Quantum Only")
+            .child(
+                h_flex()
+                    .gap_2()
+                    .child(toggle("post-quantum-off", "Off", false))
+                    .child(toggle("post-quantum-on", "On", true)),
+            )
+            .child(div().text_xs().text_color(cx.theme().muted_foreground).child(
+                if enabled {
+                    "Refuses to connect unless the server offers a post-quantum hybrid key                      exchange (OpenSSH 9.0 or newer)"
+                } else {
+                    "Post-quantum key exchange is already preferred whenever the server offers                      it. Turn on to refuse servers that don't, so recorded traffic can't be                      decrypted by a future quantum computer"
+                },
+            ))
     }
 
     fn render_legacy_algorithms(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -1409,6 +1447,7 @@ impl SessionWindow {
                 .when(enabled != value, |b| b.outline())
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.legacy_algorithms = value;
+                    this.post_quantum_only &= !value;
                     this.test_state = TestState::Idle;
                     cx.notify();
                 }))

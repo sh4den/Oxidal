@@ -880,19 +880,25 @@ impl SftpPanel {
                     let FileClient::Remote(client) = &self.client else {
                         return;
                     };
-                    if let Err(err) = super::editor::open(
+                    let opened = super::editor::open(
                         client.clone(),
                         entry.path.clone(),
                         entry.name.clone(),
                         text,
                         cx,
-                    ) {
-                        self.error = Some(format!(
-                            "Couldn't open an editor window for {}: {err}",
-                            display_name(&entry.name)
-                        ));
-                        cx.notify();
-                    }
+                    );
+                    cx.spawn(async move |this, cx| {
+                        if let Err(err) = opened.await {
+                            let _ = this.update(cx, |panel, cx| {
+                                panel.error = Some(format!(
+                                    "Couldn't open an editor window for {}: {err}",
+                                    display_name(&entry.name)
+                                ));
+                                cx.notify();
+                            });
+                        }
+                    })
+                    .detach();
                 }
                 Err(_) => {
                     self.error = Some(format!(

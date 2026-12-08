@@ -143,7 +143,7 @@ fn legacy_algorithms_are_off_unless_asked_for() {
     let credentials = SshCredentials::default();
     assert!(!credentials.legacy_algorithms);
 
-    let preferred = preferred(false);
+    let preferred = preferred(false, false);
     assert!(!preferred.kex.iter().any(|name| LEGACY_KEX.contains(name)));
     assert!(
         !preferred
@@ -157,7 +157,7 @@ fn legacy_algorithms_are_off_unless_asked_for() {
 #[test]
 fn legacy_algorithms_rank_below_every_modern_one() {
     let defaults = Preferred::default();
-    let legacy = preferred(true);
+    let legacy = preferred(true, false);
 
     let first_legacy = legacy
         .kex
@@ -222,4 +222,44 @@ fn legacy_algorithms_are_not_suggested_when_they_would_not_help() {
     assert!(!legacy_would_help(&err));
 
     assert!(!legacy_would_help(&russh::Error::Disconnect));
+}
+
+#[test]
+fn post_quantum_only_offers_nothing_but_hybrid_key_exchange() {
+    let preferred = preferred(true, true);
+    let key_exchanges: Vec<&str> = preferred
+        .kex
+        .iter()
+        .map(|name| name.as_ref())
+        .filter(|name| !name.starts_with("ext-info") && !name.starts_with("kex-strict"))
+        .collect();
+    assert!(!key_exchanges.is_empty());
+    assert!(key_exchanges.iter().all(|name| name.starts_with("mlkem")));
+    assert!(
+        !preferred
+            .cipher
+            .iter()
+            .any(|name| LEGACY_CIPHERS.contains(name))
+    );
+}
+
+#[test]
+fn the_signed_key_request_is_retried_only_when_the_server_still_takes_keys() {
+    let failure = |methods: &[MethodKind], partial_success| AuthResult::Failure {
+        remaining_methods: russh::MethodSet::from(methods),
+        partial_success,
+    };
+    assert!(worth_signing_directly(&failure(
+        &[MethodKind::PublicKey, MethodKind::Password],
+        false
+    )));
+    assert!(!worth_signing_directly(&failure(
+        &[MethodKind::Password],
+        false
+    )));
+    assert!(!worth_signing_directly(&failure(
+        &[MethodKind::PublicKey],
+        true
+    )));
+    assert!(!worth_signing_directly(&AuthResult::Success));
 }

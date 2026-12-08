@@ -87,12 +87,15 @@ fn main() {
             ..Default::default()
         };
 
-        cx.open_window(options, |window, cx| {
+        let opened = cx.open_window(options, |window, cx| {
             settings::apply_appearance(window, cx);
             let view = cx.new(|cx| OxidalApp::new(window, cx));
             cx.new(|cx| Root::new(view, window, cx))
+        });
+        cx.spawn(async move |cx| {
+            opened.await.expect("failed to open window");
+            cx.update(master_password::suggest_once);
         })
-        .expect("failed to open window");
-        master_password::suggest_once(cx);
+        .detach();
     });
 }

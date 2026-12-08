@@ -155,3 +155,13 @@ fn a_second_download_of_the_same_name_lands_beside_the_first() {
 
     let _ = std::fs::remove_dir_all(&base);
 }
+
+#[test]
+fn modified_times_are_shown_in_utc() {
+    assert_eq!(format_modified(0), "1970-01-01 00:00");
+    assert_eq!(
+        format_modified(1_767_225_600 + 3_600 * 13 + 60 * 7),
+        "2026-01-01 13:07"
+    );
+    assert_eq!(format_modified(u64::MAX), "");
+}
