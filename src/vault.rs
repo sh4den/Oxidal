@@ -3,17 +3,20 @@ use argon2::{Algorithm, Argon2, Params, Version};
 use chacha20poly1305::aead::{Aead as _, Payload};
 use chacha20poly1305::{KeyInit as _, XChaCha20Poly1305, XNonce};
 use secrecy::{ExposeSecret as _, SecretString};
+use subtle::ConstantTimeEq as _;
 use unicode_normalization::UnicodeNormalization as _;
 use zeroize::Zeroizing;
 
 // Invalid as both UTF-8 and UTF-16LE, so no plain password can start with it.
 const MAGIC: [u8; 5] = [0xFF, 0xDC, b'O', b'X', 1];
+// Read as a version 1 memory cost it is far above MAX_COST, so the formats can't be confused.
+const WRAP_MAGIC: [u8; 4] = [b'O', b'X', b'K', 2];
 const KEY_LEN: usize = 32;
 const NONCE_LEN: usize = 24;
 const SALT_LEN: usize = 16;
-const HEADER_LEN: usize = 12 + SALT_LEN;
+const COST_LEN: usize = 12;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 struct Cost {
     memory_kib: u32,
     passes: u32,
@@ -31,7 +34,37 @@ const MAX_COST: Cost = Cost {
     lanes: 16,
 };
 
+impl Cost {
+    fn to_bytes(self) -> impl Iterator<Item = u8> {
+        [self.memory_kib, self.passes, self.lanes]
+            .into_iter()
+            .flat_map(u32::to_le_bytes)
+    }
+
+    fn parse(bytes: &[u8]) -> Option<Self> {
+        let number = |at: usize| Some(u32::from_le_bytes(bytes.get(at..at + 4)?.try_into().ok()?));
+        let cost = Cost {
+            memory_kib: number(0)?,
+            passes: number(4)?,
+            lanes: number(8)?,
+        };
+        (cost.memory_kib <= MAX_COST.memory_kib
+            && cost.passes <= MAX_COST.passes
+            && cost.lanes <= MAX_COST.lanes)
+            .then_some(cost)
+    }
+
+    fn below(self, other: Cost) -> bool {
+        self.memory_kib < other.memory_kib || self.passes < other.passes
+    }
+}
+
 pub struct Key(Zeroizing<[u8; KEY_LEN]>);
+
+pub struct Unwrapped {
+    pub key: Key,
+    pub outdated: bool,
+}
 
 fn random<const N: usize>() -> anyhow::Result<[u8; N]> {
     let mut bytes = [0; N];
@@ -39,20 +72,46 @@ fn random<const N: usize>() -> anyhow::Result<[u8; N]> {
     Ok(bytes)
 }
 
+fn stretch<const N: usize>(
+    password: &SecretString,
+    salt: &[u8],
+    cost: Cost,
+) -> anyhow::Result<Zeroizing<[u8; N]>> {
+    let password: Zeroizing<String> = Zeroizing::new(password.expose_secret().nfkc().collect());
+    let params = Params::new(cost.memory_kib, cost.passes, cost.lanes, Some(N))
+        .map_err(|err| anyhow!("{err}"))?;
+    let mut out = Zeroizing::new([0; N]);
+    Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
+        .hash_password_into(password.as_bytes(), salt, &mut *out)
+        .map_err(|err| anyhow!("{err}"))?;
+    Ok(out)
+}
+
+// One Argon2 call yields the key that wraps the data key and a commitment to it, so a
+// crafted blob can't decrypt under several passwords and act as a guessing oracle.
+fn stretch_committed(
+    password: &SecretString,
+    salt: &[u8],
+    cost: Cost,
+) -> anyhow::Result<(Key, [u8; KEY_LEN])> {
+    let out = stretch::<{ 2 * KEY_LEN }>(password, salt, cost)?;
+    let (key, commitment) = out.split_at(KEY_LEN);
+    Ok((Key::from_slice(key), commitment.try_into()?))
+}
+
+fn damaged() -> anyhow::Error {
+    anyhow!("The master password data is damaged")
+}
+
 impl Key {
     pub fn generate() -> anyhow::Result<Self> {
         Ok(Self(Zeroizing::new(random()?)))
     }
 
-    fn derive(password: &SecretString, salt: &[u8], cost: Cost) -> anyhow::Result<Self> {
-        let password: Zeroizing<String> = Zeroizing::new(password.expose_secret().nfkc().collect());
-        let params = Params::new(cost.memory_kib, cost.passes, cost.lanes, Some(KEY_LEN))
-            .map_err(|err| anyhow!("{err}"))?;
+    fn from_slice(bytes: &[u8]) -> Self {
         let mut key = Zeroizing::new([0; KEY_LEN]);
-        Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
-            .hash_password_into(password.as_bytes(), salt, &mut *key)
-            .map_err(|err| anyhow!("{err}"))?;
-        Ok(Self(key))
+        key.copy_from_slice(bytes);
+        Self(key)
     }
 
     fn cipher(&self) -> XChaCha20Poly1305 {
@@ -89,43 +148,57 @@ impl Key {
 
     fn wrap_with(&self, password: &SecretString, cost: Cost) -> anyhow::Result<Vec<u8>> {
         let salt: [u8; SALT_LEN] = random()?;
-        let mut out = Vec::new();
-        for value in [cost.memory_kib, cost.passes, cost.lanes] {
-            out.extend(value.to_le_bytes());
-        }
+        let (wrapping, commitment) = stretch_committed(password, &salt, cost)?;
+        let mut out = WRAP_MAGIC.to_vec();
+        out.extend(cost.to_bytes());
         out.extend(salt);
-        let sealed = Self::derive(password, &salt, cost)?.seal(&out, &*self.0)?;
+        out.extend(commitment);
+        let sealed = wrapping.seal(&out, &*self.0)?;
         out.extend(sealed);
         Ok(out)
     }
 
-    pub fn unwrap(wrapped: &[u8], password: &SecretString) -> anyhow::Result<Self> {
-        let Some((header, sealed)) = wrapped.split_at_checked(HEADER_LEN) else {
-            bail!("The master password data is damaged");
+    pub fn unwrap(wrapped: &[u8], password: &SecretString) -> anyhow::Result<Unwrapped> {
+        Self::unwrap_with(wrapped, password, COST)
+    }
+
+    fn unwrap_with(
+        wrapped: &[u8],
+        password: &SecretString,
+        current: Cost,
+    ) -> anyhow::Result<Unwrapped> {
+        let committed = wrapped.starts_with(&WRAP_MAGIC);
+        let fields_at = if committed { WRAP_MAGIC.len() } else { 0 };
+        let commitment_len = if committed { KEY_LEN } else { 0 };
+        let header_len = fields_at + COST_LEN + SALT_LEN + commitment_len;
+        let (header, sealed) = wrapped.split_at_checked(header_len).ok_or_else(damaged)?;
+        let fields = &header[fields_at..];
+        let cost = Cost::parse(fields).ok_or_else(damaged)?;
+        let salt = &fields[COST_LEN..COST_LEN + SALT_LEN];
+
+        let wrapping = if committed {
+            let (wrapping, commitment) = stretch_committed(password, salt, cost)?;
+            if !bool::from(commitment.ct_eq(&fields[COST_LEN + SALT_LEN..])) {
+                bail!("Wrong master password");
+            }
+            wrapping
+        } else {
+            Self(stretch(password, salt, cost)?)
         };
-        let number = |at: usize| {
-            u32::from_le_bytes([header[at], header[at + 1], header[at + 2], header[at + 3]])
-        };
-        let cost = Cost {
-            memory_kib: number(0),
-            passes: number(4),
-            lanes: number(8),
-        };
-        if cost.memory_kib > MAX_COST.memory_kib
-            || cost.passes > MAX_COST.passes
-            || cost.lanes > MAX_COST.lanes
-        {
-            bail!("The master password data is damaged");
-        }
-        let key = Self::derive(password, &header[12..], cost)?
-            .open(header, sealed)
-            .ok_or_else(|| anyhow!("Wrong master password"))?;
-        let mut bytes = Zeroizing::new([0; KEY_LEN]);
+        let key = wrapping.open(header, sealed).ok_or_else(|| {
+            if committed {
+                damaged()
+            } else {
+                anyhow!("Wrong master password")
+            }
+        })?;
         if key.len() != KEY_LEN {
-            bail!("The master password data is damaged");
+            return Err(damaged());
         }
-        bytes.copy_from_slice(&key);
-        Ok(Self(bytes))
+        Ok(Unwrapped {
+            key: Self::from_slice(&key),
+            outdated: !committed || cost.below(current),
+        })
     }
 }
 
