@@ -75,6 +75,19 @@ fn check_new(new: &str, confirm: &str) -> Result<(), String> {
     if new.chars().count() < MIN_LENGTH {
         return Err(format!("Use at least {MIN_LENGTH} characters"));
     }
+    let strength = zxcvbn::zxcvbn(new, &["oxidal"]);
+    if strength.score() < zxcvbn::Score::Three {
+        let mut message = String::from("This password is too easy to guess.");
+        if let Some(feedback) = strength.feedback() {
+            let warning = feedback.warning().map(|w| w.to_string());
+            let suggestion = feedback.suggestions().first().map(|s| s.to_string());
+            for hint in warning.into_iter().chain(suggestion) {
+                message.push(' ');
+                message.push_str(&hint);
+            }
+        }
+        return Err(message);
+    }
     if new != confirm {
         return Err("The passwords don't match".to_string());
     }

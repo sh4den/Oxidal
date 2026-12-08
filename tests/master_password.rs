@@ -2,9 +2,21 @@ use super::*;
 
 #[test]
 fn new_passwords_must_be_long_enough_and_match() {
+    let strong = "quartz lantern orbit 47";
     assert!(check_new("short", "short").is_err());
-    assert!(check_new("correct horse", "correct house").is_err());
-    assert!(check_new("correct horse", "correct horse").is_ok());
+    assert!(check_new(strong, "quartz lantern orbit 48").is_err());
+    assert!(check_new(strong, strong).is_ok());
+}
+
+#[test]
+fn guessable_passwords_are_refused_with_advice() {
+    for weak in ["password1234", "qwertyuiopas", "oxidaloxidal"] {
+        let err = check_new(weak, weak).unwrap_err();
+        assert!(
+            err.starts_with("This password is too easy to guess."),
+            "{weak}"
+        );
+    }
 }
 
 mod ui {
