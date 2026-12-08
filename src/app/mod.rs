@@ -141,6 +141,23 @@ impl OxidalApp {
         })
         .detach();
 
+        crate::master_password::refresh(cx);
+        cx.observe_global::<crate::master_password::ProtectionState>(
+            Self::forget_secrets_when_locked,
+        )
+        .detach();
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_secs(30))
+                    .await;
+                if this.update(cx, |app, cx| app.auto_lock(cx)).is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
+
         let filter = cx.new(|cx| InputState::new(window, cx).placeholder("Filter sessions"));
         cx.subscribe(&filter, |_: &mut Self, _, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {

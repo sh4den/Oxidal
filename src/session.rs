@@ -522,6 +522,13 @@ impl Session {
         self.secrets_loaded
     }
 
+    pub fn forget_secrets(&mut self) {
+        self.password = SecretString::default();
+        self.key_passphrase = SecretString::default();
+        self.proxy_password = SecretString::default();
+        self.secrets_loaded = false;
+    }
+
     pub fn ensure_secrets(&mut self) {
         if self.secrets_loaded || crate::credentials::is_locked() {
             return;

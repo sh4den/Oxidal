@@ -1,6 +1,10 @@
-use crate::master_password::{self, Action};
+use std::time::Duration;
+
+use crate::credentials::Protection;
+use crate::master_password::{self, Action, ProtectionState};
 use crate::session::{self, Session, SessionFolder};
 use crate::session_dialog;
+use crate::settings::AppSettings;
 use secrecy::{ExposeSecret as _, SecretString};
 
 use gpui_kit::{Context, Window};
@@ -83,6 +87,24 @@ impl OxidalApp {
                 let _ = app.update(cx, |app, cx| then(app, window, cx));
             });
         });
+    }
+
+    pub(super) fn auto_lock(&mut self, cx: &mut Context<Self>) {
+        self.session_windows
+            .retain(|_, handle| handle.update(cx, |_, _, _| {}).is_ok());
+        let minutes = cx.global::<AppSettings>().auto_lock_minutes;
+        if minutes == 0 || !self.session_windows.is_empty() {
+            return;
+        }
+        if crate::credentials::lock_if_idle(Duration::from_secs(u64::from(minutes) * 60)) {
+            master_password::refresh(cx);
+        }
+    }
+
+    pub(super) fn forget_secrets_when_locked(&mut self, cx: &mut Context<Self>) {
+        if cx.global::<ProtectionState>().0 == Protection::Locked {
+            self.sessions.iter_mut().for_each(Session::forget_secrets);
+        }
     }
 
     pub(super) fn edit_session(&mut self, id: Uuid, window: &mut Window, cx: &mut Context<Self>) {
@@ -244,6 +266,7 @@ impl OxidalApp {
     pub(super) fn session_with_secrets(&mut self, id: Uuid) -> Option<Session> {
         let session = self.sessions.iter_mut().find(|s| s.id == id)?;
         session.ensure_secrets();
+        crate::credentials::touch();
         Some(session.clone())
     }
 }
