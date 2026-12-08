@@ -295,7 +295,7 @@ pub fn client_config(
     host: &str,
     port: u16,
 ) -> anyhow::Result<(Arc<ClientConfig>, Arc<PinningVerifier>)> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let inner = WebPkiServerVerifier::builder_with_provider(roots(), provider.clone()).build()?;
     let verifier = Arc::new(PinningVerifier {
         inner,
