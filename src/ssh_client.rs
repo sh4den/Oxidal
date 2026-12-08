@@ -1,7 +1,8 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use russh::{AlgorithmKind, Preferred, cipher, client, kex, mac};
+use russh::client::AuthResult;
+use russh::{AlgorithmKind, MethodKind, Preferred, cipher, client, kex, mac};
 use secrecy::{ExposeSecret as _, SecretString};
 
 use crate::proxy::ProxyConfig;
@@ -21,7 +22,10 @@ const LEGACY_MACS: &[mac::Name] = &[mac::HMAC_SHA1_ETM, mac::HMAC_SHA1];
 /// russh's defaults, with the SHA-1 and CBC algorithms that old devices still
 /// require appended after every modern one, so they're only picked when the
 /// server offers nothing better.
-fn preferred(legacy: bool) -> Preferred {
+fn preferred(legacy: bool, post_quantum_only: bool) -> Preferred {
+    if post_quantum_only {
+        return Preferred::POST_QUANTUM;
+    }
     let defaults = Preferred::default();
     if !legacy {
         return defaults;
@@ -53,6 +57,15 @@ fn legacy_would_help(err: &russh::Error) -> bool {
         AlgorithmKind::Mac => offers_any(theirs, LEGACY_MACS),
         _ => false,
     }
+}
+
+/// Some servers turn down the unsigned key probe yet accept the signed request.
+fn worth_signing_directly(auth: &AuthResult) -> bool {
+    matches!(
+        auth,
+        AuthResult::Failure { remaining_methods, partial_success: false }
+            if remaining_methods.contains(&MethodKind::PublicKey)
+    )
 }
 
 fn offers_any<N: AsRef<str>>(theirs: &[String], ours: &[N]) -> bool {
@@ -103,6 +116,7 @@ pub struct SshCredentials {
     pub private_key_path: Option<String>,
     pub key_passphrase: SecretString,
     pub legacy_algorithms: bool,
+    pub post_quantum_only: bool,
 }
 
 impl SshCredentials {
@@ -118,11 +132,17 @@ impl SshCredentials {
             private_key_path,
             key_passphrase,
             legacy_algorithms: false,
+            post_quantum_only: false,
         }
     }
 
     pub fn with_legacy_algorithms(mut self, legacy_algorithms: bool) -> Self {
         self.legacy_algorithms = legacy_algorithms;
+        self
+    }
+
+    pub fn with_post_quantum_only(mut self, post_quantum_only: bool) -> Self {
+        self.post_quantum_only = post_quantum_only;
         self
     }
 
@@ -174,7 +194,7 @@ pub async fn connect(
         keepalive_interval: Some(Duration::from_secs(30)),
         keepalive_max: 3,
         window_size: 16 * 1024 * 1024,
-        preferred: preferred(credentials.legacy_algorithms),
+        preferred: preferred(credentials.legacy_algorithms, credentials.post_quantum_only),
         ..Default::default()
     });
 
@@ -198,10 +218,28 @@ pub async fn connect(
             let rejected = rejection.lock().ok().and_then(|mut slot| slot.take());
             match rejected {
                 Some(message) => anyhow::bail!(message),
-                None if !credentials.legacy_algorithms && legacy_would_help(&e) => anyhow::bail!(
-                    "{host} only offers outdated algorithms. Turn on Legacy Algorithms in the \
+                None if credentials.post_quantum_only
+                    && matches!(
+                        e,
+                        russh::Error::NoCommonAlgo {
+                            kind: AlgorithmKind::Kex,
+                            ..
+                        }
+                    ) =>
+                {
+                    anyhow::bail!(
+                        "{host} doesn't offer a post-quantum key exchange. Turn off Post-Quantum                          Only in the session's Auth settings to connect anyway ({e})"
+                    )
+                }
+                None if !credentials.post_quantum_only
+                    && !credentials.legacy_algorithms
+                    && legacy_would_help(&e) =>
+                {
+                    anyhow::bail!(
+                        "{host} only offers outdated algorithms. Turn on Legacy Algorithms in the \
                      session's Auth settings to connect anyway ({e})"
-                ),
+                    )
+                }
                 None => return Err(e.into()),
             }
         }
@@ -212,14 +250,17 @@ pub async fn connect(
         let mut authenticated = false;
         let key_configured = credentials.key_path().is_some();
         if let Some(key_path) = credentials.key_path() {
-            let key_pair = load_key(key_path, credentials.passphrase())?;
+            let key_pair = Arc::new(load_key(key_path, credentials.passphrase())?);
             let hash_alg = session.best_supported_rsa_hash().await?.flatten();
-            let auth = session
-                .authenticate_publickey(
-                    credentials.username.clone(),
-                    russh::keys::PrivateKeyWithHashAlg::new(Arc::new(key_pair), hash_alg),
-                )
+            let signed = || russh::keys::PrivateKeyWithHashAlg::new(key_pair.clone(), hash_alg);
+            let mut auth = session
+                .authenticate_publickey(credentials.username.clone(), signed())
                 .await?;
+            if worth_signing_directly(&auth) {
+                auth = session
+                    .authenticate_publickey_direct(credentials.username.clone(), signed())
+                    .await?;
+            }
             authenticated = auth.success();
         }
 

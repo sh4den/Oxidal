@@ -364,6 +364,8 @@ pub struct Session {
     #[serde(default)]
     pub legacy_algorithms: bool,
     #[serde(default)]
+    pub post_quantum_only: bool,
+    #[serde(default)]
     pub ftp_security: FtpSecurity,
     #[serde(default)]
     pub ftp_active_mode: bool,
@@ -507,6 +509,7 @@ impl Session {
             show_hidden_files: false,
             monitoring: default_monitoring(),
             legacy_algorithms: false,
+            post_quantum_only: false,
             ftp_security: FtpSecurity::default(),
             ftp_active_mode: false,
             s3_region: String::new(),
@@ -553,6 +556,7 @@ impl Session {
             self.key_passphrase.clone(),
         )
         .with_legacy_algorithms(self.legacy_algorithms)
+        .with_post_quantum_only(self.post_quantum_only)
     }
 
     pub fn ftp_target(&self) -> crate::sftp::FtpTarget {
