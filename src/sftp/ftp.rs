@@ -8,6 +8,7 @@ use secrecy::{ExposeSecret as _, SecretString};
 use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader};
 use tokio::net::{TcpListener, TcpStream};
 use tokio_rustls::TlsConnector;
+use zeroize::Zeroizing;
 
 use super::client::{
     CHUNK_SIZE, MAX_READ, PlannedFile, Progress, RECONNECT_ATTEMPTS, TRANSFER_BUFFER, create_new,
@@ -252,7 +253,7 @@ impl Control {
         if command.contains(['\r', '\n']) {
             anyhow::bail!("Names containing line breaks can't be used over FTP");
         }
-        let line = format!("{command}\r\n");
+        let line = Zeroizing::new(format!("{command}\r\n"));
         let write = async {
             let stream = self.reader.get_mut();
             stream.write_all(line.as_bytes()).await?;
@@ -441,7 +442,10 @@ async fn open_once(target: &FtpTarget) -> anyhow::Result<Connection> {
         331 => {
             let password = target.login_password();
             let reply = control
-                .command(&format!("PASS {}", password.expose_secret()))
+                .command(&Zeroizing::new(format!(
+                    "PASS {}",
+                    password.expose_secret()
+                )))
                 .await?;
             match reply.code {
                 230 | 202 => {}
