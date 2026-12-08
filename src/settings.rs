@@ -46,6 +46,12 @@ pub struct AppSettings {
     pub monitor_order: Vec<String>,
     #[serde(default)]
     pub master_password_suggested: bool,
+    #[serde(default = "default_auto_lock_minutes")]
+    pub auto_lock_minutes: u32,
+}
+
+fn default_auto_lock_minutes() -> u32 {
+    15
 }
 
 fn default_show_column_hint() -> bool {
@@ -86,6 +92,7 @@ impl Default for AppSettings {
             theme: ThemeSettings::default(),
             monitor_order: Vec::new(),
             master_password_suggested: false,
+            auto_lock_minutes: default_auto_lock_minutes(),
         }
     }
 }

@@ -1,4 +1,5 @@
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 use anyhow::bail;
 use keyring::{Entry, Error};
@@ -6,12 +7,17 @@ use secrecy::{ExposeSecret as _, SecretString};
 use uuid::Uuid;
 use zeroize::{Zeroize as _, Zeroizing};
 
-use crate::vault::Key;
+use crate::vault::{Key, Unwrapped};
 
 const SERVICE: &str = "Oxidal";
 const MASTER_ACCOUNT: &str = "master-key";
 
-static KEY: Mutex<Option<Key>> = Mutex::new(None);
+struct Unlocked {
+    key: Key,
+    used: Instant,
+}
+
+static VAULT: Mutex<Option<Unlocked>> = Mutex::new(None);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Protection {
@@ -20,8 +26,14 @@ pub enum Protection {
     Unlocked,
 }
 
-fn key() -> MutexGuard<'static, Option<Key>> {
-    KEY.lock().unwrap_or_else(PoisonError::into_inner)
+fn vault() -> MutexGuard<'static, Option<Unlocked>> {
+    VAULT.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn used_key(vault: &mut Option<Unlocked>) -> Option<&Key> {
+    let unlocked = vault.as_mut()?;
+    unlocked.used = Instant::now();
+    Some(&unlocked.key)
 }
 
 fn accounts(id: Uuid) -> [String; 3] {
@@ -60,14 +72,14 @@ fn open_sealed(account: &str, key: &Key, sealed: &[u8]) -> Option<Zeroizing<Stri
 }
 
 fn store(account: &str, secret: &SecretString) {
-    let key = key();
+    let mut vault = vault();
     let Ok(entry) = entry(account) else { return };
     let secret = secret.expose_secret();
     if secret.is_empty() {
         let _ = entry.delete_credential();
         return;
     }
-    match (wrapped_key(), key.as_ref()) {
+    match (wrapped_key(), used_key(&mut vault)) {
         (Ok(None), _) => {
             let _ = entry.set_password(secret);
         }
@@ -79,11 +91,12 @@ fn store(account: &str, secret: &SecretString) {
 }
 
 fn load(account: &str) -> Option<SecretString> {
-    let key = key();
+    let mut vault = vault();
+    let key = used_key(&mut vault);
     let entry = entry(account).ok()?;
     match entry.get_password() {
         Ok(mut raw) => {
-            if let Some(key) = key.as_ref()
+            if let Some(key) = key
                 && matches!(wrapped_key(), Ok(Some(_)))
             {
                 let _ = write_sealed(&entry, account, key, &raw);
@@ -93,7 +106,7 @@ fn load(account: &str) -> Option<SecretString> {
             Some(secret)
         }
         Err(Error::BadEncoding(sealed)) => {
-            let plain = open_sealed(account, key.as_ref()?, &sealed)?;
+            let plain = open_sealed(account, key?, &sealed)?;
             Some(SecretString::from(plain.as_str()))
         }
         Err(_) => None,
@@ -133,9 +146,9 @@ pub fn delete_password(id: Uuid) {
 }
 
 pub fn protection() -> Protection {
-    let key = key();
+    let vault = vault();
     match wrapped_key() {
-        Ok(Some(_)) if key.is_some() => Protection::Unlocked,
+        Ok(Some(_)) if vault.is_some() => Protection::Unlocked,
         Ok(Some(_)) => Protection::Locked,
         _ => Protection::Off,
     }
@@ -145,7 +158,7 @@ pub fn is_locked() -> bool {
     protection() == Protection::Locked
 }
 
-fn unwrap_key(password: &SecretString) -> anyhow::Result<Key> {
+fn unwrap_key(password: &SecretString) -> anyhow::Result<Unwrapped> {
     match wrapped_key()? {
         Some(wrapped) => Key::unwrap(&wrapped, password),
         None => bail!("No master password is set"),
@@ -153,21 +166,52 @@ fn unwrap_key(password: &SecretString) -> anyhow::Result<Key> {
 }
 
 pub fn unlock(password: &SecretString) -> anyhow::Result<()> {
-    let unwrapped = unwrap_key(password)?;
-    *key() = Some(unwrapped);
+    let Unwrapped { key, outdated } = unwrap_key(password)?;
+    if outdated && let Ok(wrapped) = key.wrap(password) {
+        let _vault = vault();
+        let _ = entry(MASTER_ACCOUNT).and_then(|entry| entry.set_secret(&wrapped));
+    }
+    *vault() = Some(Unlocked {
+        key,
+        used: Instant::now(),
+    });
     Ok(())
+}
+
+pub fn touch() {
+    used_key(&mut vault());
+}
+
+pub fn lock() {
+    *vault() = None;
+}
+
+pub fn lock_if_idle(timeout: Duration) -> bool {
+    let mut vault = vault();
+    let idle = vault
+        .as_ref()
+        .is_some_and(|unlocked| unlocked.used.elapsed() >= timeout);
+    if idle {
+        *vault = None;
+    }
+    idle
 }
 
 pub fn set_master_password(password: &SecretString) -> anyhow::Result<()> {
     let new_key = Key::generate()?;
     let wrapped = new_key.wrap(password)?;
 
-    let mut key = key();
+    let mut vault = vault();
     if wrapped_key()?.is_some() {
         bail!("A master password is already set");
     }
     entry(MASTER_ACCOUNT)?.set_secret(&wrapped)?;
-    let new_key = key.insert(new_key);
+    let new_key = &vault
+        .insert(Unlocked {
+            key: new_key,
+            used: Instant::now(),
+        })
+        .key;
 
     let mut failed = 0;
     for account in all_accounts() {
@@ -190,15 +234,15 @@ pub fn set_master_password(password: &SecretString) -> anyhow::Result<()> {
 }
 
 pub fn change_master_password(current: &SecretString, new: &SecretString) -> anyhow::Result<()> {
-    let wrapped = unwrap_key(current)?.wrap(new)?;
-    let _key = key();
+    let wrapped = unwrap_key(current)?.key.wrap(new)?;
+    let _vault = vault();
     entry(MASTER_ACCOUNT)?.set_secret(&wrapped)?;
     Ok(())
 }
 
 pub fn remove_master_password(current: &SecretString) -> anyhow::Result<()> {
-    let old_key = unwrap_key(current)?;
-    let mut key = key();
+    let old_key = unwrap_key(current)?.key;
+    let mut vault = vault();
     for account in all_accounts() {
         let entry = entry(&account)?;
         match entry.get_password().map(Zeroizing::new) {
@@ -212,12 +256,12 @@ pub fn remove_master_password(current: &SecretString) -> anyhow::Result<()> {
         }
     }
     entry(MASTER_ACCOUNT)?.delete_credential()?;
-    *key = None;
+    *vault = None;
     Ok(())
 }
 
 pub fn forget_everything() -> anyhow::Result<()> {
-    let mut key = key();
+    let mut vault = vault();
     for account in all_accounts() {
         match entry(&account)?.delete_credential() {
             Ok(()) | Err(Error::NoEntry) => {}
@@ -225,6 +269,6 @@ pub fn forget_everything() -> anyhow::Result<()> {
         }
     }
     entry(MASTER_ACCOUNT)?.delete_credential()?;
-    *key = None;
+    *vault = None;
     Ok(())
 }

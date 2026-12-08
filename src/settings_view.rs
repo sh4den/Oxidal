@@ -895,7 +895,43 @@ impl SettingsView {
                     .on_click(move |_, _, cx| {
                         master_password::open(action, cx, |_| {});
                     })
-            }));
+            }))
+            .when(protection == Protection::Unlocked, |this| {
+                this.child(
+                    Button::new("lock-now")
+                        .outline()
+                        .small()
+                        .icon(gpui_kit::component::Icon::new(
+                            gpui_kit::assets::IconName::LockKeyhole,
+                        ))
+                        .label("Lock now")
+                        .on_click(|_, _, cx| {
+                            crate::credentials::lock();
+                            master_password::refresh(cx);
+                        }),
+                )
+            });
+
+        let auto_lock = cx.global::<AppSettings>().auto_lock_minutes;
+        let auto_lock_buttons = h_flex().gap_1p5().children(
+            [
+                (5, "5 minutes"),
+                (15, "15 minutes"),
+                (60, "1 hour"),
+                (0, "Never"),
+            ]
+            .map(|(minutes, label)| {
+                Button::new(("auto-lock", minutes))
+                    .small()
+                    .label(label)
+                    .when(auto_lock == minutes, |b| b.primary())
+                    .when(auto_lock != minutes, |b| b.outline())
+                    .on_click(cx.listener(move |_, _, _, cx| {
+                        cx.global_mut::<AppSettings>().auto_lock_minutes = minutes;
+                        settings::save_settings(cx.global::<AppSettings>());
+                    }))
+            }),
+        );
 
         v_flex()
             .gap_5()
@@ -912,6 +948,16 @@ impl SettingsView {
                 buttons,
                 muted,
             ))
+            .when(protection != Protection::Off, |this| {
+                this.child(field(
+                    "Lock automatically",
+                    Some(
+                        "Forgets the master password once saved passwords haven't been used for                          this long. Open connections stay open.",
+                    ),
+                    auto_lock_buttons,
+                    muted,
+                ))
+            })
     }
 }
 
