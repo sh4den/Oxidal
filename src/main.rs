@@ -6,6 +6,7 @@ mod cert_trust;
 mod credentials;
 mod dialog_window;
 mod forms;
+mod hardening;
 mod host_keys;
 mod macros;
 mod master_password;
@@ -47,6 +48,7 @@ macro_rules! secondary {
 }
 
 fn main() {
+    hardening::harden_process();
     let application = gpui_kit::platform::application().with_assets(crate::assets::Assets);
 
     application.run(move |cx: &mut App| {
