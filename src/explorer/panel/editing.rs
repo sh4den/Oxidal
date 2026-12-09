@@ -9,7 +9,9 @@ use gpui_kit::component::{
 use gpui_kit::{ClickEvent, Context, ParentElement as _, Styled as _, Window, div, px};
 
 use crate::config::settings::{AppSettings, EditUploadMode, RemoteOpenMode};
-use crate::files::{FileClient, PanelSide, SftpEntry, display_name, is_runnable, safe_local_name};
+use crate::explorer::{
+    FileClient, PanelSide, SftpEntry, display_name, is_runnable, safe_local_name,
+};
 
 use super::SftpPanel;
 
@@ -236,7 +238,7 @@ impl SftpPanel {
                 "\"{}\" is {}, too large for the built-in editor. Right-click it and choose \
                  \"Open in default app\" or \"Download\".",
                 display_name(&entry.name),
-                crate::files::format_size(entry.size)
+                crate::explorer::format_size(entry.size)
             ));
             cx.notify();
             return;
@@ -272,7 +274,7 @@ impl SftpPanel {
                     let FileClient::Remote(client) = &self.client else {
                         return;
                     };
-                    let opened = crate::files::editor::open(
+                    let opened = crate::explorer::editor::open(
                         client.clone(),
                         entry.path.clone(),
                         entry.name.clone(),

@@ -18,7 +18,7 @@ use gpui_kit::{
 };
 
 use crate::config::settings::AppSettings;
-use crate::files::{FileDrag, PanelSide};
+use crate::explorer::{FileDrag, PanelSide};
 
 use super::columns::{
     COLUMN_GAP, COLUMN_STRIP_WIDTH, ColumnDrag, HEADER_HEIGHT, ICON_COL_WIDTH, ListColumn,

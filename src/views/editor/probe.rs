@@ -30,7 +30,7 @@ impl SessionWindow {
             let target = self.s3_target(cx);
             let (tx, rx) = async_channel::bounded(1);
             std::thread::spawn(move || {
-                let _ = tx.send_blocking(crate::files::check_s3(target));
+                let _ = tx.send_blocking(crate::explorer::check_s3(target));
             });
             self.await_test(rx, cx);
             return;
@@ -154,7 +154,7 @@ pub(super) fn run_connection_test(
     credentials: SshCredentials,
     proxy: Option<ProxyConfig>,
     baud_rate: u32,
-    ftp: Option<crate::files::FtpTarget>,
+    ftp: Option<crate::explorer::FtpTarget>,
 ) -> async_channel::Receiver<Result<String, String>> {
     let (tx, rx) = async_channel::bounded(1);
     std::thread::spawn(move || {
@@ -169,7 +169,7 @@ pub(super) fn run_connection_test(
             SessionKind::Rdp => tcp_check(&host, port),
             SessionKind::Ssh | SessionKind::Sftp => ssh_check(host, port, credentials, proxy),
             SessionKind::Ftp => match ftp {
-                Some(target) => crate::files::check_ftp(target),
+                Some(target) => crate::explorer::check_ftp(target),
                 None => Err("Missing FTP settings".to_string()),
             },
             SessionKind::S3 => Err("Missing S3 settings".to_string()),

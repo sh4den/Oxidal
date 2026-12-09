@@ -16,7 +16,7 @@ use gpui_kit::{
     AppContext as _, Context, EventEmitter, ScrollHandle, UniformListScrollHandle, Window,
 };
 
-use crate::files::{
+use crate::explorer::{
     FileClient, FileDrag, PanelSide, SftpEntry, SftpEvent, has_parent, parent_path,
 };
 

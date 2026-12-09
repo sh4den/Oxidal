@@ -1,5 +1,5 @@
 use crate::config::session::SessionKind;
-use crate::files::{SftpPanel, SftpWorkspace};
+use crate::explorer::{SftpPanel, SftpWorkspace};
 use crate::terminal::{self, TerminalEvent, TerminalView};
 use crate::views::preferences::SettingsView;
 

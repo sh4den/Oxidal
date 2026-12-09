@@ -11,7 +11,7 @@ use gpui_kit::{
     Styled as _, div, prelude::FluentBuilder as _, px,
 };
 
-use crate::files::{FileDrag, PanelSide};
+use crate::explorer::{FileDrag, PanelSide};
 
 use super::SftpPanel;
 use super::drag::accepts_drop;
@@ -69,7 +69,7 @@ impl SftpPanel {
                     .on_click(cx.listener(|panel, _, _, cx| {
                         let home = match panel.side {
                             PanelSide::Local => {
-                                crate::files::home_dir().to_string_lossy().to_string()
+                                crate::explorer::home_dir().to_string_lossy().to_string()
                             }
                             PanelSide::Remote => ".".to_string(),
                         };

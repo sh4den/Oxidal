@@ -6,8 +6,8 @@ use tokio::net::{TcpListener, TcpStream};
 use zeroize::Zeroizing;
 
 use crate::config::session::FtpSecurity;
-use crate::files::backends::sftp::{CHUNK_SIZE, RECONNECT_ATTEMPTS, reconnect_delay};
-use crate::files::{SftpCommand, SftpEntry, SftpEvent, join_remote, parent_remote};
+use crate::explorer::backends::sftp::{CHUNK_SIZE, RECONNECT_ATTEMPTS, reconnect_delay};
+use crate::explorer::{SftpCommand, SftpEntry, SftpEvent, join_remote, parent_remote};
 use crate::net::proxy::{self, ProxyConfig, Stream};
 use crate::security::certs::{self};
 
@@ -351,7 +351,7 @@ impl Connection {
         path: &str,
     ) -> anyhow::Result<(String, Vec<SftpEntry>)> {
         let (dir, mut entries) = self.read_dir_unsorted(path).await?;
-        crate::files::sort_entries(&mut entries);
+        crate::explorer::sort_entries(&mut entries);
         entries.shrink_to_fit();
         Ok((dir, entries))
     }

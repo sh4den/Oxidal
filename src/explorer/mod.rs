@@ -552,5 +552,5 @@ pub fn format_permissions(is_dir: bool, mode: Option<u32>) -> String {
 }
 
 #[cfg(test)]
-#[path = "../../tests/files.rs"]
+#[path = "../../tests/explorer.rs"]
 mod tests;

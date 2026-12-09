@@ -9,7 +9,9 @@ use russh::client::Handle;
 use russh_sftp::client::SftpSession;
 use russh_sftp::protocol::{FileType, OpenFlags};
 
-use crate::files::{SftpClient, SftpCommand, SftpEntry, SftpEvent, join_remote, safe_local_name};
+use crate::explorer::{
+    SftpClient, SftpCommand, SftpEntry, SftpEvent, join_remote, safe_local_name,
+};
 use crate::net::proxy::ProxyConfig;
 use crate::net::ssh::{self, SshCredentials};
 
@@ -343,7 +345,7 @@ async fn execute(
                     out_tx,
                     format!(
                         "Couldn't move: \"{}\" already exists there",
-                        crate::files::display_name(name)
+                        crate::explorer::display_name(name)
                     ),
                 )
                 .await;
@@ -444,7 +446,7 @@ async fn refresh_current(
 
 async fn read_dir(sftp: &SftpSession, path: &str) -> anyhow::Result<Vec<SftpEntry>> {
     let mut entries = read_dir_unsorted(sftp, path).await?;
-    crate::files::sort_entries(&mut entries);
+    crate::explorer::sort_entries(&mut entries);
     entries.shrink_to_fit();
     Ok(entries)
 }
@@ -485,7 +487,7 @@ pub(super) fn transfer_label(path: &std::path::Path, fallback: &str) -> String {
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_else(|| fallback.to_string());
-    crate::files::display_name(&raw)
+    crate::explorer::display_name(&raw)
 }
 
 async fn copy_up(
@@ -629,7 +631,7 @@ async fn do_read(
     if total > MAX_READ {
         return Err(format!(
             "{remote} is {}, too large to open here",
-            crate::files::format_size(total)
+            crate::explorer::format_size(total)
         ));
     }
 
@@ -868,5 +870,5 @@ async fn do_download_dir(
 }
 
 #[cfg(test)]
-#[path = "../../../tests/files/backends/sftp.rs"]
+#[path = "../../../tests/explorer/backends/sftp.rs"]
 mod tests;

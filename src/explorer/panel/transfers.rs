@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use gpui_kit::Context;
 
 use crate::config::settings::AppSettings;
-use crate::files::{
+use crate::explorer::{
     FileClient, FileDrag, SftpEntry, has_parent, join_remote, move_destination, parent_path,
     safe_local_name, unique_destination,
 };

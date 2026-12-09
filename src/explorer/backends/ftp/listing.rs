@@ -1,7 +1,7 @@
 use jiff::civil::{Date, Time};
 use jiff::tz::TimeZone;
 
-use crate::files::SftpEntry;
+use crate::explorer::SftpEntry;
 
 pub(super) fn plain_absolute(path: &str) -> Option<String> {
     if !path.starts_with('/')

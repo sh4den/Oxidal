@@ -9,7 +9,7 @@ use gpui_kit::{
 };
 
 use crate::config::settings::AppSettings;
-use crate::files::{FileClient, SftpEntry, display_name, join_path, parent_path};
+use crate::explorer::{FileClient, SftpEntry, display_name, join_path, parent_path};
 use crate::views::dialog::DialogContent;
 
 use super::SftpPanel;

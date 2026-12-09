@@ -10,7 +10,7 @@ use jiff::civil::Date;
 use secrecy::{ExposeSecret as _, SecretString};
 
 use crate::config::session::FtpSecurity;
-use crate::files::{SftpClient, SftpCommand, SftpEvent};
+use crate::explorer::{SftpClient, SftpCommand, SftpEvent};
 use crate::net::proxy::ProxyConfig;
 
 use connection::open;
@@ -108,5 +108,5 @@ pub fn check(target: FtpTarget) -> Result<String, String> {
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/files/backends/ftp.rs"]
+#[path = "../../../../tests/explorer/backends/ftp.rs"]
 mod tests;

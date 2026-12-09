@@ -3,7 +3,7 @@
 mod app;
 mod assets;
 mod config;
-mod files;
+mod explorer;
 mod net;
 mod platform;
 mod security;
@@ -52,7 +52,7 @@ fn main() {
             KeyBinding::new(secondary!("shift-v"), PasteClipboard, Some("Terminal")),
             KeyBinding::new(
                 secondary!("s"),
-                crate::files::editor::SaveFile,
+                crate::explorer::editor::SaveFile,
                 Some("EditorWindow"),
             ),
         ]);

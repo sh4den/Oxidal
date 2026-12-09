@@ -4,7 +4,7 @@ use gpui_kit::{
     Styled as _, Window, div, px,
 };
 
-use crate::files::{FileDrag, PanelSide, move_destination};
+use crate::explorer::{FileDrag, PanelSide, move_destination};
 
 pub(super) fn accepts_drop(
     drag: &FileDrag,

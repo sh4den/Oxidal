@@ -1,6 +1,6 @@
 use gpui_kit::{Context, Empty, EntityId, IntoElement, Pixels, Render, SharedString, Window};
 
-use crate::files::{
+use crate::explorer::{
     SftpEntry, display_name, format_kind, format_modified, format_permissions, format_size,
 };
 

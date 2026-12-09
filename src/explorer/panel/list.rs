@@ -8,7 +8,7 @@ use gpui_kit::{
     px, relative, uniform_list,
 };
 
-use crate::files::{FileDrag, PanelSide, display_name};
+use crate::explorer::{FileDrag, PanelSide, display_name};
 
 use super::columns::{ColumnDrag, ColumnResize, HEADER_HEIGHT, ICON_COL_WIDTH, ListColumn};
 use super::drag::{DragPreview, accepts_drop};

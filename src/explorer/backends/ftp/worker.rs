@@ -3,11 +3,11 @@ use std::time::Instant;
 
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
-use crate::files::backends::sftp::{
+use crate::explorer::backends::sftp::{
     CHUNK_SIZE, MAX_READ, PlannedFile, Progress, TRANSFER_BUFFER, create_new, finish_transfer,
     plan_upload, send_error, transfer_label,
 };
-use crate::files::{SftpCommand, SftpEvent, join_remote};
+use crate::explorer::{SftpCommand, SftpEvent, join_remote};
 
 use super::connection::{Connection, open, read_data, reconnect, write_data};
 use super::{FtpTarget, HEALTH_INTERVAL, IDLE_PROBE_AFTER, KEEPALIVE_AFTER};
@@ -102,7 +102,10 @@ pub(super) async fn execute(
             let path = join_remote(current_dir, &name);
             let result = async {
                 if connection.exists(&path).await? {
-                    anyhow::bail!("\"{}\" already exists", crate::files::display_name(&name));
+                    anyhow::bail!(
+                        "\"{}\" already exists",
+                        crate::explorer::display_name(&name)
+                    );
                 }
                 let data = connection.start_transfer(&format!("STOR {path}")).await?;
                 connection.finish(data).await
@@ -127,7 +130,7 @@ pub(super) async fn execute(
                         out_tx,
                         format!(
                             "Couldn't move: \"{}\" already exists there",
-                            crate::files::display_name(name)
+                            crate::explorer::display_name(name)
                         ),
                     )
                     .await;
@@ -316,7 +319,7 @@ pub(super) async fn do_read(
     {
         return Err(format!(
             "{remote} is {}, too large to open here",
-            crate::files::format_size(total)
+            crate::explorer::format_size(total)
         ));
     }
 
@@ -423,7 +426,7 @@ pub(super) async fn plan_download(
     while let Some((remote_dir, local_dir)) = pending.pop() {
         let (_, entries) = connection.read_dir_unsorted(&remote_dir).await?;
         for entry in entries {
-            let local_path = local_dir.join(crate::files::safe_local_name(&entry.name));
+            let local_path = local_dir.join(crate::explorer::safe_local_name(&entry.name));
             if entry.is_dir {
                 dirs.push(local_path.clone());
                 pending.push((entry.path, local_path));

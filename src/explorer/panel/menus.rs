@@ -1,7 +1,7 @@
 use gpui_kit::Window;
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 
-use crate::files::SftpEntry;
+use crate::explorer::SftpEntry;
 
 use super::SftpPanel;
 

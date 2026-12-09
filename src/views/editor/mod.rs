@@ -500,8 +500,8 @@ impl SessionWindow {
         cx.notify();
     }
 
-    fn ftp_target(&self, cx: &App) -> crate::files::FtpTarget {
-        crate::files::FtpTarget {
+    fn ftp_target(&self, cx: &App) -> crate::explorer::FtpTarget {
+        crate::explorer::FtpTarget {
             host: self.host.read(cx).value().trim().to_string(),
             port: self
                 .port
@@ -524,8 +524,8 @@ impl SessionWindow {
         }
     }
 
-    fn s3_target(&self, cx: &App) -> crate::files::S3Target {
-        crate::files::S3Target {
+    fn s3_target(&self, cx: &App) -> crate::explorer::S3Target {
+        crate::explorer::S3Target {
             endpoint: self.host.read(cx).value().trim().to_string(),
             region: self.s3_region.read(cx).value().trim().to_string(),
             bucket: self.s3_bucket.read(cx).value().trim().to_string(),
