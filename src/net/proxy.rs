@@ -69,5 +69,5 @@ pub async fn open_stream(
 }
 
 #[cfg(test)]
-#[path = "../tests/proxy.rs"]
+#[path = "../../tests/net/proxy.rs"]
 mod tests;

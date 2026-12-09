@@ -12,7 +12,7 @@ fn key(openssh: &str) -> PublicKey {
 
 #[test]
 fn a_host_can_carry_more_than_one_trusted_key() {
-    let dir = crate::tempdir::private_dir("oxidal-hosts").expect("dir");
+    let dir = crate::platform::tempdir::private_dir("oxidal-hosts").expect("dir");
     let path = dir.join("known_hosts");
     std::fs::write(&path, format!("vault.test {FIRST_KEY}\n")).expect("file");
 
@@ -64,7 +64,7 @@ fn a_host_can_carry_more_than_one_trusted_key() {
 
 #[test]
 fn a_nonstandard_port_keeps_its_own_identities() {
-    let dir = crate::tempdir::private_dir("oxidal-ports").expect("dir");
+    let dir = crate::platform::tempdir::private_dir("oxidal-ports").expect("dir");
     let path = dir.join("known_hosts");
     std::fs::write(
         &path,

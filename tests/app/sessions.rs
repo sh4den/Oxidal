@@ -1,5 +1,5 @@
 use super::*;
-use crate::session::SessionKind;
+use crate::config::session::SessionKind;
 
 #[test]
 fn filter_matches_name_host_user_and_kind() {

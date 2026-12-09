@@ -49,5 +49,5 @@ fn harden(_dir: &std::path::Path) -> io::Result<()> {
 }
 
 #[cfg(test)]
-#[path = "../tests/tempdir.rs"]
+#[path = "../../tests/platform/tempdir.rs"]
 mod tests;

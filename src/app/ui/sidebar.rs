@@ -1,4 +1,4 @@
-use crate::settings::AppSettings;
+use crate::config::settings::AppSettings;
 use gpui_kit::assets::IconName as Lucide;
 
 use gpui_kit::{

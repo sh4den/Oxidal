@@ -1,7 +1,7 @@
-use crate::session::{self, Session, SessionFolder};
-use crate::settings_view::SettingsView;
+use crate::config::session::{self, Session, SessionFolder};
 use crate::sftp::{SftpPanel, SftpWorkspace};
 use crate::terminal::TerminalView;
+use crate::views::settings_view::SettingsView;
 
 use gpui_kit::{
     AnyWindowHandle, AppContext as _, Context, Entity, Hsla, ScrollHandle, SharedString, Window,
@@ -55,8 +55,8 @@ enum SidebarMode {
 
 enum UpdateState {
     Idle,
-    Available(crate::update::AvailableUpdate),
-    Downloading(crate::update::AvailableUpdate),
+    Available(crate::platform::update::AvailableUpdate),
+    Downloading(crate::platform::update::AvailableUpdate),
     Ready(PathBuf),
 }
 
@@ -77,7 +77,7 @@ pub struct OxidalApp {
     folder_drop: Option<FolderDrop>,
     tab_scroll: ScrollHandle,
     sidebar_pane: Option<Entity<SidebarPane>>,
-    macros: Vec<crate::macros::Macro>,
+    macros: Vec<crate::config::macros::Macro>,
     recording: Option<gpui_kit::WeakEntity<TerminalView>>,
     unlock_window: Option<WindowHandle<Root>>,
 }
@@ -118,19 +118,19 @@ impl OxidalApp {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let window_handle = window.window_handle();
         Self::forward_prompts(
-            crate::host_keys::requests(),
-            crate::host_keys::open_prompt,
+            crate::security::host_keys::requests(),
+            crate::security::host_keys::open_prompt,
             window_handle,
             cx,
         );
         Self::forward_prompts(
-            crate::cert_trust::requests(),
-            crate::cert_trust::open_prompt,
+            crate::security::cert_trust::requests(),
+            crate::security::cert_trust::open_prompt,
             window_handle,
             cx,
         );
 
-        let updates = crate::update::check();
+        let updates = crate::platform::update::check();
         cx.spawn(async move |this, cx| {
             if let Ok(found) = updates.recv().await {
                 let _ = this.update(cx, |app, cx| {
@@ -141,8 +141,8 @@ impl OxidalApp {
         })
         .detach();
 
-        crate::master_password::refresh(cx);
-        cx.observe_global::<crate::master_password::ProtectionState>(
+        crate::security::master_password::refresh(cx);
+        cx.observe_global::<crate::security::master_password::ProtectionState>(
             Self::forget_secrets_when_locked,
         )
         .detach();
@@ -183,7 +183,7 @@ impl OxidalApp {
             folder_drop: None,
             tab_scroll: ScrollHandle::new(),
             sidebar_pane: None,
-            macros: crate::macros::load_macros(),
+            macros: crate::config::macros::load_macros(),
             recording: None,
             unlock_window: None,
         }

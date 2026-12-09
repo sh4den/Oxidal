@@ -100,7 +100,7 @@ where
             ..Default::default()
         },
         move |window, cx| {
-            crate::settings::apply_window_appearance(window, cx);
+            crate::config::settings::apply_window_appearance(window, cx);
             let focus_handle = cx.focus_handle();
             focus_handle.focus(window, cx);
             let render: RenderFn = Box::new(init(window, cx));

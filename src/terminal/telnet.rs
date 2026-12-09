@@ -3,7 +3,7 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
 use super::backend::{Backend, BackendEvent, EVENT_CAPACITY};
-use crate::proxy::ProxyConfig;
+use crate::net::proxy::ProxyConfig;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -71,7 +71,8 @@ async fn run(
     in_rx: async_channel::Receiver<Vec<u8>>,
     resize_rx: async_channel::Receiver<(u16, u16)>,
 ) -> anyhow::Result<()> {
-    let stream = crate::proxy::open_stream(&host, port, proxy.as_ref(), CONNECT_TIMEOUT).await?;
+    let stream =
+        crate::net::proxy::open_stream(&host, port, proxy.as_ref(), CONNECT_TIMEOUT).await?;
 
     let (mut reader, mut writer) = tokio::io::split(stream);
     let mut telnet = Telnet::new(rows, cols);

@@ -1,5 +1,5 @@
-use crate::session::{Session, SessionFolder, SessionKind, folder_is_within};
-use crate::session_dialog;
+use crate::config::session::{Session, SessionFolder, SessionKind, folder_is_within};
+use crate::views::session_dialog;
 use gpui_kit::assets::IconName as Lucide;
 
 use gpui_kit::{
@@ -232,7 +232,7 @@ impl OxidalApp {
                             .on_click(cx.listener(move |_view, _, _window, cx| {
                                 let weak_app = cx.weak_entity();
                                 let name = name.clone();
-                                crate::dialog_window::open(
+                                crate::views::dialog_window::open(
                                     "Delete Session",
                                     px(400.),
                                     cx,

@@ -7,7 +7,7 @@ use secrecy::{ExposeSecret as _, SecretString};
 use uuid::Uuid;
 use zeroize::{Zeroize as _, Zeroizing};
 
-use crate::vault::{Key, Unwrapped};
+use crate::security::vault::{Key, Unwrapped};
 
 const SERVICE: &str = "Oxidal";
 const MASTER_ACCOUNT: &str = "master-key";
@@ -45,7 +45,7 @@ fn accounts(id: Uuid) -> [String; 3] {
 }
 
 fn all_accounts() -> impl Iterator<Item = String> {
-    crate::session::load_sessions()
+    crate::config::session::load_sessions()
         .into_iter()
         .flat_map(|session| accounts(session.id))
 }

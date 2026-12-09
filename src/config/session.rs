@@ -8,7 +8,7 @@ use secrecy::SecretString;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::settings::config_dir;
+use crate::config::settings::config_dir;
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SessionKind {
@@ -533,16 +533,16 @@ impl Session {
     }
 
     pub fn ensure_secrets(&mut self) {
-        if self.secrets_loaded || crate::credentials::is_locked() {
+        if self.secrets_loaded || crate::security::credentials::is_locked() {
             return;
         }
-        if let Some(password) = crate::credentials::load_password(self.id) {
+        if let Some(password) = crate::security::credentials::load_password(self.id) {
             self.password = password;
         }
-        if let Some(passphrase) = crate::credentials::load_key_passphrase(self.id) {
+        if let Some(passphrase) = crate::security::credentials::load_key_passphrase(self.id) {
             self.key_passphrase = passphrase;
         }
-        if let Some(password) = crate::credentials::load_proxy_password(self.id) {
+        if let Some(password) = crate::security::credentials::load_proxy_password(self.id) {
             self.proxy_password = password;
         }
         self.secrets_loaded = true;
@@ -555,8 +555,8 @@ impl Session {
         }
     }
 
-    pub fn credentials(&self) -> crate::ssh_client::SshCredentials {
-        crate::ssh_client::SshCredentials::new(
+    pub fn credentials(&self) -> crate::net::ssh_client::SshCredentials {
+        crate::net::ssh_client::SshCredentials::new(
             self.username.clone(),
             self.password.clone(),
             self.private_key_path.clone(),
@@ -589,9 +589,9 @@ impl Session {
         }
     }
 
-    pub fn proxy(&self) -> Option<crate::proxy::ProxyConfig> {
+    pub fn proxy(&self) -> Option<crate::net::proxy::ProxyConfig> {
         let host = self.proxy_host.trim();
-        (!host.is_empty()).then(|| crate::proxy::ProxyConfig {
+        (!host.is_empty()).then(|| crate::net::proxy::ProxyConfig {
             host: host.to_string(),
             port: self.proxy_port,
             username: self.proxy_username.trim().to_string(),
@@ -687,11 +687,11 @@ pub fn load_sessions() -> Vec<Session> {
 }
 
 pub fn save_sessions(sessions: &[Session]) {
-    if crate::settings::prepare_config_dir().is_err() {
+    if crate::config::settings::prepare_config_dir().is_err() {
         return;
     }
     if let Ok(json) = serde_json::to_string_pretty(sessions) {
-        let _ = crate::settings::write_private(&sessions_path(), &json);
+        let _ = crate::config::settings::write_private(&sessions_path(), &json);
     }
 }
 
@@ -709,11 +709,11 @@ pub fn load_folders() -> Vec<SessionFolder> {
 }
 
 pub fn save_folders(folders: &[SessionFolder]) {
-    if crate::settings::prepare_config_dir().is_err() {
+    if crate::config::settings::prepare_config_dir().is_err() {
         return;
     }
     if let Ok(json) = serde_json::to_string_pretty(folders) {
-        let _ = crate::settings::write_private(&folders_path(), &json);
+        let _ = crate::config::settings::write_private(&folders_path(), &json);
     }
 }
 
@@ -722,5 +722,5 @@ fn default_sessions() -> Vec<Session> {
 }
 
 #[cfg(test)]
-#[path = "../tests/session.rs"]
+#[path = "../../tests/config/session.rs"]
 mod tests;

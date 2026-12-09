@@ -1,4 +1,4 @@
-use crate::settings::{self, AppSettings};
+use crate::config::settings::{self, AppSettings};
 
 use gpui_kit::{
     Context, IntoElement, ParentElement as _, Render, StyleRefinement, Styled as _, Window, div, px,

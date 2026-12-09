@@ -5,7 +5,7 @@ use russh::client::AuthResult;
 use russh::{AlgorithmKind, MethodKind, Preferred, cipher, client, kex, mac};
 use secrecy::{ExposeSecret as _, SecretString};
 
-use crate::proxy::ProxyConfig;
+use crate::net::proxy::ProxyConfig;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(150);
@@ -89,7 +89,7 @@ impl client::Handler for Handler {
     ) -> Result<bool, Self::Error> {
         let checked = match server_public_key {
             russh::keys::PublicKeyOrCertificate::PublicKey { key, .. } => {
-                crate::host_keys::verify(&self.host, self.port, key).await
+                crate::security::host_keys::verify(&self.host, self.port, key).await
             }
             russh::keys::PublicKeyOrCertificate::Certificate(_) => Err(format!(
                 "{} offered a host certificate, which Oxidal cannot verify",
@@ -205,7 +205,8 @@ pub async fn connect(
         rejection: rejection.clone(),
     };
 
-    let stream = crate::proxy::open_stream(&host, port, proxy.as_ref(), CONNECT_TIMEOUT).await?;
+    let stream =
+        crate::net::proxy::open_stream(&host, port, proxy.as_ref(), CONNECT_TIMEOUT).await?;
 
     let mut session = match tokio::time::timeout(
         HANDSHAKE_TIMEOUT,
@@ -299,5 +300,5 @@ pub async fn connect(
 }
 
 #[cfg(test)]
-#[path = "../tests/ssh_client.rs"]
+#[path = "../../tests/net/ssh_client.rs"]
 mod tests;

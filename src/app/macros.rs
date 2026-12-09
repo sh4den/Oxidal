@@ -1,7 +1,7 @@
 use gpui_kit::{Context, Entity, Window, px};
 use uuid::Uuid;
 
-use crate::macros::{self, Macro};
+use crate::config::macros::{self, Macro};
 use crate::terminal::TerminalView;
 
 use super::{OpenTab, OxidalApp, SidebarMode, TabContent};
@@ -116,13 +116,18 @@ impl OxidalApp {
             }
             Err(err) => {
                 let message = format!("\"{}\" can't run: {err}", item.name);
-                crate::dialog_window::open("Macro Error", px(420.), cx, move |dialog, _, _| {
-                    dialog.child(message.clone()).button(
-                        gpui_kit::component::button::Button::new("ok")
-                            .label("OK")
-                            .on_click(|_, window, _| window.remove_window()),
-                    )
-                });
+                crate::views::dialog_window::open(
+                    "Macro Error",
+                    px(420.),
+                    cx,
+                    move |dialog, _, _| {
+                        dialog.child(message.clone()).button(
+                            gpui_kit::component::button::Button::new("ok")
+                                .label("OK")
+                                .on_click(|_, window, _| window.remove_window()),
+                        )
+                    },
+                );
             }
         }
     }

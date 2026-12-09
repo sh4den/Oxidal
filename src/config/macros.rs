@@ -5,7 +5,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::settings::config_dir;
+use crate::config::settings::config_dir;
 
 const MAX_WAIT_MS: u64 = 10 * 60 * 1000;
 
@@ -367,14 +367,14 @@ pub fn load_macros() -> Vec<Macro> {
 }
 
 pub fn save_macros(macros: &[Macro]) {
-    if crate::settings::prepare_config_dir().is_err() {
+    if crate::config::settings::prepare_config_dir().is_err() {
         return;
     }
     if let Ok(json) = serde_json::to_string_pretty(macros) {
-        let _ = crate::settings::write_private(&macros_path(), &json);
+        let _ = crate::config::settings::write_private(&macros_path(), &json);
     }
 }
 
 #[cfg(test)]
-#[path = "../tests/macros.rs"]
+#[path = "../../tests/config/macros.rs"]
 mod tests;

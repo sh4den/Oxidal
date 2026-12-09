@@ -203,7 +203,7 @@ fn fetch_asset(update: &AvailableUpdate) -> anyhow::Result<PathBuf> {
 
     let expected = expected_digest(&update.checksums_url, &update.asset_name)?;
 
-    let dir = crate::tempdir::private_dir("oxidal-update")?;
+    let dir = crate::platform::tempdir::private_dir("oxidal-update")?;
     let path = dir.join(update.asset_name.replace(['/', '\\', ':'], "_"));
 
     let digest = match stream_to_file(&update.asset_url, &path) {
@@ -346,5 +346,5 @@ fn version_parts(version: &str) -> Vec<u64> {
 }
 
 #[cfg(test)]
-#[path = "../tests/update.rs"]
+#[path = "../../tests/platform/update.rs"]
 mod tests;

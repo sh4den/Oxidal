@@ -17,8 +17,8 @@ use gpui_kit::{
 use super::backend::{Backend, BackendEvent};
 use super::grid::{Cell, Color, Grid, TerminalPalette};
 use super::stats::{self, DiskInfo, RemoteStats, TempInfo};
-use crate::macros::Step;
-use crate::settings::AppSettings;
+use crate::config::macros::Step;
+use crate::config::settings::AppSettings;
 
 const CPU_HISTORY_LEN: usize = 30;
 const FEED_BUDGET: Duration = Duration::from_millis(4);
@@ -1217,7 +1217,7 @@ fn save_monitor_order(order: Vec<MonitorStat>, cx: &mut App) {
     let keys: Vec<String> = order.iter().map(|s| s.key().to_string()).collect();
     if cx.global::<AppSettings>().monitor_order != keys {
         cx.global_mut::<AppSettings>().monitor_order = keys;
-        crate::settings::save_settings(cx.global::<AppSettings>());
+        crate::config::settings::save_settings(cx.global::<AppSettings>());
     }
 }
 

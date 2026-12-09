@@ -416,5 +416,5 @@ impl ThemeSettings {
 }
 
 #[cfg(test)]
-#[path = "../tests/theme.rs"]
+#[path = "../../tests/config/theme.rs"]
 mod tests;

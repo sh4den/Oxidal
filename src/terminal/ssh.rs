@@ -4,8 +4,8 @@ use russh::{Channel, ChannelMsg};
 
 use super::backend::{Backend, BackendEvent, EVENT_CAPACITY};
 use super::stats::{self, RemoteStats};
-use crate::proxy::ProxyConfig;
-use crate::ssh_client::{self, SshCredentials};
+use crate::net::proxy::ProxyConfig;
+use crate::net::ssh_client::{self, SshCredentials};
 
 // Bounds how long the transport thread lingers waiting for the disconnect to flush.
 const DISCONNECT_TIMEOUT: Duration = Duration::from_secs(2);

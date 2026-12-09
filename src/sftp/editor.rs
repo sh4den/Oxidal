@@ -13,7 +13,7 @@ use gpui_kit::{
     WindowOptions, actions, div, prelude::FluentBuilder as _, px, size,
 };
 
-use crate::settings::AppSettings;
+use crate::config::settings::AppSettings;
 
 use super::{SftpClient, display_name, format_size};
 
@@ -73,7 +73,7 @@ pub fn open(
         ..Default::default()
     };
     cx.open_window(options, move |window, cx| {
-        crate::settings::apply_window_appearance(window, cx);
+        crate::config::settings::apply_window_appearance(window, cx);
         let view = cx.new(|cx| EditorWindow::new(client, remote, name, text, window, cx));
         cx.new(|cx| Root::new(view, window, cx))
     })
@@ -168,8 +168,11 @@ impl EditorWindow {
         let editor_window = self.handle;
         let name = self.name.clone();
 
-        let opened =
-            crate::dialog_window::spawn("Unsaved changes", px(420.), cx, move |dialog, _, _| {
+        let opened = crate::views::dialog_window::spawn(
+            "Unsaved changes",
+            px(420.),
+            cx,
+            move |dialog, _, _| {
                 let view = view.clone();
                 dialog
                     .child(format!(
@@ -203,7 +206,8 @@ impl EditorWindow {
                                 });
                             }),
                     )
-            });
+            },
+        );
         cx.spawn(async move |this, cx| {
             if let Ok(handle) = opened.await {
                 let _ = this.update(cx, |editor, _| editor.close_prompt = Some(handle));

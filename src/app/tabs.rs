@@ -1,7 +1,7 @@
-use crate::session::SessionKind;
-use crate::settings_view::SettingsView;
+use crate::config::session::SessionKind;
 use crate::sftp::{SftpPanel, SftpWorkspace};
 use crate::terminal::{self, TerminalEvent, TerminalView};
+use crate::views::settings_view::SettingsView;
 
 use gpui_kit::{AppContext as _, Context, Entity, SharedString, Window};
 

@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn a_trusted_certificate_is_remembered_per_host_and_port() {
-    let dir = crate::tempdir::private_dir("oxidal-certs").expect("dir");
+    let dir = crate::platform::tempdir::private_dir("oxidal-certs").expect("dir");
     let path = dir.join("trusted_certificates.json");
 
     assert!(stored_for(&path, "files.test", 21).is_empty());

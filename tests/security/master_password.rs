@@ -27,7 +27,7 @@ mod ui {
     fn a_rejected_password_keeps_the_dialog_open(cx: &mut TestAppContext) {
         cx.update(|cx| {
             gpui_kit::component::init(cx);
-            cx.set_global(crate::settings::AppSettings::default());
+            cx.set_global(crate::config::settings::AppSettings::default());
         });
         let (form, cx) =
             cx.add_window_view(|window, cx| Form::new(Action::Set, Box::new(|_| {}), window, cx));

@@ -17,9 +17,9 @@ use super::client::{
     finish_transfer, plan_upload, reconnect_delay, send_error, transfer_label,
 };
 use super::{SftpClient, SftpCommand, SftpEntry, SftpEvent, join_remote, parent_remote};
-use crate::cert_trust::{self, CertificateFailure, PinningVerifier};
-use crate::proxy::{self, ProxyConfig, Stream};
-use crate::session::FtpSecurity;
+use crate::config::session::FtpSecurity;
+use crate::net::proxy::{self, ProxyConfig, Stream};
+use crate::security::cert_trust::{self, CertificateFailure, PinningVerifier};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 const REPLY_TIMEOUT: Duration = Duration::from_secs(30);

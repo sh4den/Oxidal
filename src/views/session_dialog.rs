@@ -27,12 +27,12 @@ use serialport::SerialPortType;
 use uuid::Uuid;
 
 use crate::app::OxidalApp;
-use crate::proxy::ProxyConfig;
-use crate::session::{
+use crate::config::session::{
     FtpSecurity, ItemColor, ItemIcon, Session, SessionFolder, SessionKind, default_proxy_port,
     folder_is_within, folder_path, folders_in_tree_order,
 };
-use crate::ssh_client::SshCredentials;
+use crate::net::proxy::ProxyConfig;
+use crate::net::ssh_client::SshCredentials;
 
 fn scrollable_body(
     id: &'static str,
@@ -495,7 +495,7 @@ pub fn open_session_window(
             ..Default::default()
         },
         move |window, cx| {
-            crate::settings::apply_window_appearance(window, cx);
+            crate::config::settings::apply_window_appearance(window, cx);
             let view = cx.new(|cx| SessionWindow::new(existing, folders, weak_app, window, cx));
             cx.new(|cx| Root::new(view, window, cx))
         },
@@ -1997,7 +1997,7 @@ fn stream_check(host: String, port: u16, proxy: Option<ProxyConfig>) -> Result<S
         .build()
         .map_err(|e| e.to_string())?;
     runtime.block_on(async {
-        crate::proxy::open_stream(&host, port, proxy.as_ref(), Duration::from_secs(5))
+        crate::net::proxy::open_stream(&host, port, proxy.as_ref(), Duration::from_secs(5))
             .await
             .map_err(|e| e.to_string())?;
         Ok(match proxy {
@@ -2036,7 +2036,7 @@ fn ssh_check(
         .build()
         .map_err(|e| e.to_string())?;
     runtime.block_on(async {
-        let connect = crate::ssh_client::connect(host.clone(), port, credentials, proxy);
+        let connect = crate::net::ssh_client::connect(host.clone(), port, credentials, proxy);
         match connect.await {
             Err(e) => Err(e.to_string()),
             Ok(handle) => {
@@ -2122,7 +2122,7 @@ fn open_folder_window(
     } else {
         "New Folder"
     };
-    crate::dialog_window::open_with(title, px(420.), cx, move |window, cx| {
+    crate::views::dialog_window::open_with(title, px(420.), cx, move |window, cx| {
         let folder_id = existing.as_ref().map(|folder| folder.id);
         let name = cx.new(|cx| {
             let state = InputState::new(window, cx).placeholder("Folder name");
@@ -2131,7 +2131,7 @@ fn open_folder_window(
                 None => state,
             }
         });
-        crate::forms::confirm_on_enter(&name, window, cx);
+        crate::views::forms::confirm_on_enter(&name, window, cx);
         name.read(cx).focus_handle(cx).focus(window, cx);
         let icon = existing.as_ref().and_then(|folder| folder.icon);
         let selected_icon = cx.new(|cx| SelectedIcon::new(icon, window, cx));

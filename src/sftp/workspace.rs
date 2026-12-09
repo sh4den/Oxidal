@@ -26,8 +26,8 @@ impl SftpWorkspace {
     pub fn new(
         host: String,
         port: u16,
-        credentials: crate::ssh_client::SshCredentials,
-        proxy: Option<crate::proxy::ProxyConfig>,
+        credentials: crate::net::ssh_client::SshCredentials,
+        proxy: Option<crate::net::proxy::ProxyConfig>,
         show_hidden: bool,
         on_show_hidden_changed: impl Fn(bool, &mut gpui_kit::App) + Clone + 'static,
         window: &mut Window,

@@ -10,8 +10,8 @@ use russh_sftp::client::SftpSession;
 use russh_sftp::protocol::{FileType, OpenFlags};
 
 use super::{SftpClient, SftpCommand, SftpEntry, SftpEvent, join_remote, safe_local_name};
-use crate::proxy::ProxyConfig;
-use crate::ssh_client::{self, SshCredentials};
+use crate::net::proxy::ProxyConfig;
+use crate::net::ssh_client::{self, SshCredentials};
 
 pub(super) const CHUNK_SIZE: usize = 64 * 1024;
 pub(super) const TRANSFER_BUFFER: usize = 1024 * 1024;

@@ -18,11 +18,11 @@ use gpui_kit::{
     prelude::FluentBuilder as _, px,
 };
 
-use crate::credentials::Protection;
-use crate::master_password::{self, Action, ProtectionState};
-use crate::settings::{self, AppSettings, EditUploadMode, RemoteOpenMode};
+use crate::config::settings::{self, AppSettings, EditUploadMode, RemoteOpenMode};
+use crate::config::theme::{ColorSlot, GROUPS, ThemeSettings, all_slots};
+use crate::security::credentials::Protection;
+use crate::security::master_password::{self, Action, ProtectionState};
 use crate::terminal::grid::TerminalPalette;
-use crate::theme::{ColorSlot, GROUPS, ThemeSettings, all_slots};
 
 const SWATCH_COLUMN: f32 = 188.;
 
@@ -907,7 +907,7 @@ impl SettingsView {
                         ))
                         .label("Lock now")
                         .on_click(|_, _, cx| {
-                            crate::credentials::lock();
+                            crate::security::credentials::lock();
                             master_password::refresh(cx);
                         }),
                 )

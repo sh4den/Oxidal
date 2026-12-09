@@ -20,7 +20,7 @@ use rustls::{
 };
 use sha2::{Digest as _, Sha256};
 
-use crate::host_keys::detail;
+use crate::security::host_keys::detail;
 
 const PROMPT_TIMEOUT: Duration = Duration::from_secs(120);
 const REJECTION_TTL: Duration = Duration::from_secs(8);
@@ -62,7 +62,7 @@ pub fn requests() -> async_channel::Receiver<CertificateRequest> {
 type Store = BTreeMap<String, Vec<String>>;
 
 fn store_path() -> PathBuf {
-    crate::settings::config_dir().join("trusted_certificates.json")
+    crate::config::settings::config_dir().join("trusted_certificates.json")
 }
 
 fn store_key(host: &str, port: u16) -> String {
@@ -98,7 +98,7 @@ fn remember(
     if let Some(parent) = path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
-    crate::settings::write_private(path, &contents)
+    crate::config::settings::write_private(path, &contents)
         .map_err(|e| format!("Could not write {}: {e}", path.display()))
 }
 
@@ -322,7 +322,7 @@ pub fn open_prompt(request: CertificateRequest, _window: &mut Window, cx: &mut A
         "Untrusted certificate"
     };
 
-    crate::dialog_window::open(title, px(540.), cx, move |dialog, _window, cx| {
+    crate::views::dialog_window::open(title, px(540.), cx, move |dialog, _window, cx| {
         let request = request.clone();
         let muted = cx.theme().muted_foreground;
         let tone = if changed {
@@ -416,5 +416,5 @@ pub fn open_prompt(request: CertificateRequest, _window: &mut Window, cx: &mut A
 }
 
 #[cfg(test)]
-#[path = "../tests/cert_trust.rs"]
+#[path = "../../tests/security/cert_trust.rs"]
 mod tests;

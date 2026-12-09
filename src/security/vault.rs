@@ -203,5 +203,5 @@ impl Key {
 }
 
 #[cfg(test)]
-#[path = "../tests/vault.rs"]
+#[path = "../../tests/security/vault.rs"]
 mod tests;

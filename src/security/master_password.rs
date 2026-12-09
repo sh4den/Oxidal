@@ -13,8 +13,8 @@ use gpui_kit::{
 };
 use secrecy::SecretString;
 
-use crate::credentials::{self, Protection};
-use crate::settings::{self, AppSettings};
+use crate::config::settings::{self, AppSettings};
+use crate::security::credentials::{self, Protection};
 
 const MIN_LENGTH: usize = 12;
 
@@ -164,7 +164,7 @@ fn open_suggestion(cx: &mut App) -> Task<anyhow::Result<WindowHandle<Root>>> {
     let set = |cx: &mut App| {
         open(Action::Set, cx, |_| {}).detach_and_log_err(cx);
     };
-    crate::dialog_window::spawn(
+    crate::views::dialog_window::spawn(
         "Protect Your Passwords",
         px(480.),
         cx,
@@ -461,12 +461,12 @@ pub fn open(
     cx: &mut App,
     on_done: impl FnOnce(&mut App) + 'static,
 ) -> Task<anyhow::Result<WindowHandle<Root>>> {
-    crate::dialog_window::spawn_with(action.title(), px(440.), cx, move |window, cx| {
+    crate::views::dialog_window::spawn_with(action.title(), px(440.), cx, move |window, cx| {
         let form = cx.new(|cx| Form::new(action, Box::new(on_done), window, cx));
         move |dialog, _, _| dialog.child(form.clone())
     })
 }
 
 #[cfg(test)]
-#[path = "../tests/master_password.rs"]
+#[path = "../../tests/security/master_password.rs"]
 mod tests;

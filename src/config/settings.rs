@@ -6,7 +6,7 @@ use gpui_kit::component::{Theme, ThemeMode, ThemeRegistry};
 use gpui_kit::{App, Global, Window, WindowBackgroundAppearance};
 use serde::{Deserialize, Serialize};
 
-use crate::theme::ThemeSettings;
+use crate::config::theme::ThemeSettings;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -262,5 +262,5 @@ pub fn save_settings(settings: &AppSettings) {
 }
 
 #[cfg(test)]
-#[path = "../tests/settings.rs"]
+#[path = "../../tests/config/settings.rs"]
 mod tests;

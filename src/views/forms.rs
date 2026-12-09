@@ -1,4 +1,4 @@
-use crate::dialog_window::Confirm;
+use crate::views::dialog_window::Confirm;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{App, Entity, Window};
 

@@ -17,7 +17,7 @@ use gpui_kit::component::{
 };
 
 use crate::app::OxidalApp;
-use crate::macros::{self, Macro};
+use crate::config::macros::{self, Macro};
 
 const SCRIPT_HELP: &str = "Each line is typed into the terminal and followed by Enter. \
     End a line with \\ to skip its Enter. {wait 2s} pauses, and {ctrl+c} {esc} {tab} \
@@ -37,7 +37,7 @@ pub(in crate::app) fn open_macro_editor(
     } else {
         "New Macro"
     };
-    crate::dialog_window::open_with(title, px(560.), cx, move |window, cx| {
+    crate::views::dialog_window::open_with(title, px(560.), cx, move |window, cx| {
         let id = existing.as_ref().map(|m| m.id);
         let name = cx.new(|cx| {
             InputState::new(window, cx)
@@ -381,7 +381,7 @@ fn confirm_delete(
     weak_app: WeakEntity<OxidalApp>,
     cx: &mut App,
 ) {
-    crate::dialog_window::open("Delete Macro", px(400.), cx, move |dialog, _, _| {
+    crate::views::dialog_window::open("Delete Macro", px(400.), cx, move |dialog, _, _| {
         let weak_app = weak_app.clone();
         dialog
             .child(format!("Delete the macro \"{name}\"?"))
