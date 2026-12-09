@@ -32,7 +32,7 @@ use crate::config::session::{
     folder_is_within, folder_path, folders_in_tree_order,
 };
 use crate::net::proxy::ProxyConfig;
-use crate::net::ssh_client::SshCredentials;
+use crate::net::ssh::SshCredentials;
 
 fn scrollable_body(
     id: &'static str,
@@ -841,8 +841,8 @@ impl SessionWindow {
         cx.notify();
     }
 
-    fn ftp_target(&self, cx: &App) -> crate::sftp::FtpTarget {
-        crate::sftp::FtpTarget {
+    fn ftp_target(&self, cx: &App) -> crate::files::FtpTarget {
+        crate::files::FtpTarget {
             host: self.host.read(cx).value().trim().to_string(),
             port: self
                 .port
@@ -865,8 +865,8 @@ impl SessionWindow {
         }
     }
 
-    fn s3_target(&self, cx: &App) -> crate::sftp::S3Target {
-        crate::sftp::S3Target {
+    fn s3_target(&self, cx: &App) -> crate::files::S3Target {
+        crate::files::S3Target {
             endpoint: self.host.read(cx).value().trim().to_string(),
             region: self.s3_region.read(cx).value().trim().to_string(),
             bucket: self.s3_bucket.read(cx).value().trim().to_string(),
@@ -887,7 +887,7 @@ impl SessionWindow {
             let target = self.s3_target(cx);
             let (tx, rx) = async_channel::bounded(1);
             std::thread::spawn(move || {
-                let _ = tx.send_blocking(crate::sftp::check_s3(target));
+                let _ = tx.send_blocking(crate::files::check_s3(target));
             });
             self.await_test(rx, cx);
             return;
@@ -1966,7 +1966,7 @@ fn run_connection_test(
     credentials: SshCredentials,
     proxy: Option<ProxyConfig>,
     baud_rate: u32,
-    ftp: Option<crate::sftp::FtpTarget>,
+    ftp: Option<crate::files::FtpTarget>,
 ) -> async_channel::Receiver<Result<String, String>> {
     let (tx, rx) = async_channel::bounded(1);
     std::thread::spawn(move || {
@@ -1981,7 +1981,7 @@ fn run_connection_test(
             SessionKind::Rdp => tcp_check(&host, port),
             SessionKind::Ssh | SessionKind::Sftp => ssh_check(host, port, credentials, proxy),
             SessionKind::Ftp => match ftp {
-                Some(target) => crate::sftp::check_ftp(target),
+                Some(target) => crate::files::check_ftp(target),
                 None => Err("Missing FTP settings".to_string()),
             },
             SessionKind::S3 => Err("Missing S3 settings".to_string()),
@@ -2036,7 +2036,7 @@ fn ssh_check(
         .build()
         .map_err(|e| e.to_string())?;
     runtime.block_on(async {
-        let connect = crate::net::ssh_client::connect(host.clone(), port, credentials, proxy);
+        let connect = crate::net::ssh::connect(host.clone(), port, credentials, proxy);
         match connect.await {
             Err(e) => Err(e.to_string()),
             Ok(handle) => {
@@ -2122,7 +2122,7 @@ fn open_folder_window(
     } else {
         "New Folder"
     };
-    crate::views::dialog_window::open_with(title, px(420.), cx, move |window, cx| {
+    crate::views::dialog::open_with(title, px(420.), cx, move |window, cx| {
         let folder_id = existing.as_ref().map(|folder| folder.id);
         let name = cx.new(|cx| {
             let state = InputState::new(window, cx).placeholder("Folder name");

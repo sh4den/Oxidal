@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use serialport::SerialPort;
 
-use super::backend::{Backend, BackendEvent, EVENT_CAPACITY};
+use super::{Backend, BackendEvent, EVENT_CAPACITY};
 
 const IO_TIMEOUT: Duration = Duration::from_millis(250);
 
@@ -103,5 +103,5 @@ fn write_all_retrying(
 }
 
 #[cfg(all(test, unix))]
-#[path = "../../tests/terminal/serial.rs"]
+#[path = "../../../tests/terminal/backends/serial.rs"]
 mod tests;

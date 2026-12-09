@@ -555,8 +555,8 @@ impl Session {
         }
     }
 
-    pub fn credentials(&self) -> crate::net::ssh_client::SshCredentials {
-        crate::net::ssh_client::SshCredentials::new(
+    pub fn credentials(&self) -> crate::net::ssh::SshCredentials {
+        crate::net::ssh::SshCredentials::new(
             self.username.clone(),
             self.password.clone(),
             self.private_key_path.clone(),
@@ -566,8 +566,8 @@ impl Session {
         .with_post_quantum_only(self.post_quantum_only)
     }
 
-    pub fn ftp_target(&self) -> crate::sftp::FtpTarget {
-        crate::sftp::FtpTarget {
+    pub fn ftp_target(&self) -> crate::files::FtpTarget {
+        crate::files::FtpTarget {
             host: self.host.trim().to_string(),
             port: self.port,
             username: self.username.trim().to_string(),
@@ -578,8 +578,8 @@ impl Session {
         }
     }
 
-    pub fn s3_target(&self) -> crate::sftp::S3Target {
-        crate::sftp::S3Target {
+    pub fn s3_target(&self) -> crate::files::S3Target {
+        crate::files::S3Target {
             endpoint: self.host.trim().to_string(),
             region: self.s3_region.trim().to_string(),
             bucket: self.s3_bucket.trim().to_string(),
@@ -632,7 +632,7 @@ impl Session {
             SessionKind::Local => "Local shell".to_string(),
             SessionKind::S3 => match self.s3_bucket.trim() {
                 "" if host.is_empty() => "S3".to_string(),
-                "" => crate::sftp::endpoint_host(host).to_string(),
+                "" => crate::files::endpoint_host(host).to_string(),
                 bucket => bucket.to_string(),
             },
             _ if host.is_empty() => self.kind.label().to_string(),

@@ -1,7 +1,7 @@
 use crate::config::session::SessionKind;
-use crate::sftp::{SftpPanel, SftpWorkspace};
+use crate::files::{SftpPanel, SftpWorkspace};
 use crate::terminal::{self, TerminalEvent, TerminalView};
-use crate::views::settings_view::SettingsView;
+use crate::views::preferences::SettingsView;
 
 use gpui_kit::{AppContext as _, Context, Entity, SharedString, Window};
 
@@ -84,7 +84,7 @@ impl OxidalApp {
 
         let content = match target.kind {
             SessionKind::Local => {
-                match terminal::local::spawn(TERM_ROWS as u16, TERM_COLS as u16) {
+                match terminal::backends::local::spawn(TERM_ROWS as u16, TERM_COLS as u16) {
                     Ok(backend) => TabContent::Terminal(cx.new(|cx| {
                         TerminalView::new(backend, TERM_ROWS, TERM_COLS, None, window, cx)
                     })),
@@ -94,7 +94,7 @@ impl OxidalApp {
                 }
             }
             SessionKind::Ssh => {
-                let (backend, stats) = terminal::ssh::spawn(
+                let (backend, stats) = terminal::backends::ssh::spawn(
                     target.host.clone(),
                     target.port,
                     target.credentials(),
@@ -124,7 +124,7 @@ impl OxidalApp {
                 TabContent::SshSession { sftp, terminal }
             }
             SessionKind::Telnet => {
-                let backend = terminal::telnet::spawn(
+                let backend = terminal::backends::telnet::spawn(
                     target.host.clone(),
                     target.port,
                     target.proxy(),
@@ -136,7 +136,7 @@ impl OxidalApp {
                 TabContent::Terminal(terminal)
             }
             SessionKind::Serial => {
-                match terminal::serial::spawn(target.host.clone(), target.baud_rate) {
+                match terminal::backends::serial::spawn(target.host.clone(), target.baud_rate) {
                     Ok(backend) => TabContent::Terminal(cx.new(|cx| {
                         TerminalView::new(backend, TERM_ROWS, TERM_COLS, None, window, cx)
                     })),

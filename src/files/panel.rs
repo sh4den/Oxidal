@@ -27,7 +27,7 @@ use gpui_kit::{
 };
 
 use crate::config::settings::{AppSettings, EditUploadMode, RemoteOpenMode};
-use crate::views::dialog_window::DialogContent;
+use crate::views::dialog::DialogContent;
 
 use super::{
     FileClient, FileDrag, PanelSide, SftpEntry, SftpEvent, display_name, format_kind,
@@ -320,7 +320,7 @@ impl SftpPanel {
     pub fn new(
         host: String,
         port: u16,
-        credentials: crate::net::ssh_client::SshCredentials,
+        credentials: crate::net::ssh::SshCredentials,
         proxy: Option<crate::net::proxy::ProxyConfig>,
         show_hidden: bool,
         on_show_hidden_changed: impl Fn(bool, &mut gpui_kit::App) + 'static,
@@ -671,7 +671,7 @@ impl SftpPanel {
         let view = cx.entity();
         let name = display_name(&entry.name);
 
-        crate::views::dialog_window::open(
+        crate::views::dialog::open(
             "How should remote files open?",
             px(500.),
             cx,
@@ -752,7 +752,7 @@ impl SftpPanel {
         let view = cx.entity();
         let title = format!("Open \"{}\"", display_name(&entry.name));
 
-        crate::views::dialog_window::open(title, px(440.), cx, move |dialog, _window, _cx| {
+        crate::views::dialog::open(title, px(440.), cx, move |dialog, _window, _cx| {
             let default_view = view.clone();
             let default_entry = entry.clone();
             let editor_view = view.clone();
@@ -980,7 +980,7 @@ impl SftpPanel {
         let view = cx.entity();
         let name = edited_label(&local, &remote);
 
-        crate::views::dialog_window::open(
+        crate::views::dialog::open(
             "Upload edited file?",
             px(460.),
             cx,
@@ -1030,7 +1030,7 @@ impl SftpPanel {
         let view = cx.entity();
         let name = edited_label(&local, &remote);
 
-        crate::views::dialog_window::open(
+        crate::views::dialog::open(
             "Upload changes?",
             px(440.),
             cx,
@@ -1085,7 +1085,7 @@ impl SftpPanel {
     }
 
     fn hide_column_hint_dialog(&self, cx: &mut Context<Self>) {
-        crate::views::dialog_window::open(
+        crate::views::dialog::open(
             "Hide the scroll hint",
             px(420.),
             cx,
@@ -1124,7 +1124,7 @@ impl SftpPanel {
             ("New File", "New file name")
         };
 
-        crate::views::dialog_window::open_with(title, px(360.), cx, move |window, cx| {
+        crate::views::dialog::open_with(title, px(360.), cx, move |window, cx| {
             let name = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder));
             crate::views::forms::confirm_on_enter(&name, window, cx);
             name.read(cx).focus_handle(cx).focus(window, cx);
@@ -1149,7 +1149,7 @@ impl SftpPanel {
         let parent = parent_path(side, &entry.path);
         let title = format!("Rename \"{}\"", display_name(&entry.name));
 
-        crate::views::dialog_window::open_with(title, px(360.), cx, move |window, cx| {
+        crate::views::dialog::open_with(title, px(360.), cx, move |window, cx| {
             let name = cx.new(|cx| InputState::new(window, cx).default_value(entry.name.clone()));
             crate::views::forms::confirm_on_enter(&name, window, cx);
             name.read(cx).focus_handle(cx).focus(window, cx);
@@ -1169,7 +1169,7 @@ impl SftpPanel {
     fn delete_dialog(&self, entry: SftpEntry, cx: &mut Context<Self>) {
         let client = self.client.clone();
 
-        crate::views::dialog_window::open("Delete", px(400.), cx, move |dialog, _window, _cx| {
+        crate::views::dialog::open("Delete", px(400.), cx, move |dialog, _window, _cx| {
             let client = client.clone();
             let entry = entry.clone();
 

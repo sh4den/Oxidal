@@ -161,7 +161,7 @@ pub fn open_prompt(request: HostKeyRequest, _window: &mut Window, cx: &mut App) 
 fn open_unknown_prompt(request: HostKeyRequest, cx: &mut App) {
     let request = Rc::new(request);
 
-    crate::views::dialog_window::open(
+    crate::views::dialog::open(
         "Unknown host key",
         px(520.),
         cx,
@@ -230,7 +230,7 @@ fn open_unknown_prompt(request: HostKeyRequest, cx: &mut App) {
 fn open_mismatch_prompt(request: HostKeyRequest, cx: &mut App) {
     let request = Rc::new(request);
 
-    crate::views::dialog_window::open(
+    crate::views::dialog::open(
         "Host key does not match",
         px(560.),
         cx,
@@ -336,5 +336,5 @@ pub(crate) fn detail(label: &'static str, value: &str, muted: Hsla) -> impl Into
 }
 
 #[cfg(test)]
-#[path = "../../tests/security/host_keys.rs"]
+#[path = "../../tests/security/hosts.rs"]
 mod tests;

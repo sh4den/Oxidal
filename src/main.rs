@@ -3,10 +3,10 @@
 mod app;
 mod assets;
 mod config;
+mod files;
 mod net;
 mod platform;
 mod security;
-mod sftp;
 mod terminal;
 mod views;
 
@@ -52,7 +52,7 @@ fn main() {
             KeyBinding::new(secondary!("shift-v"), PasteClipboard, Some("Terminal")),
             KeyBinding::new(
                 secondary!("s"),
-                crate::sftp::editor::SaveFile,
+                crate::files::editor::SaveFile,
                 Some("EditorWindow"),
             ),
         ]);
@@ -82,7 +82,7 @@ fn main() {
         });
         cx.spawn(async move |cx| {
             opened.await.expect("failed to open window");
-            cx.update(security::master_password::suggest_once);
+            cx.update(security::master::suggest_once);
         })
         .detach();
     });

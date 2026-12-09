@@ -3,8 +3,8 @@ use std::time::Duration;
 use crate::config::session::{self, Session, SessionFolder};
 use crate::config::settings::AppSettings;
 use crate::security::credentials::Protection;
-use crate::security::master_password::{self, Action, ProtectionState};
-use crate::views::session_dialog;
+use crate::security::master::{self, Action, ProtectionState};
+use crate::views::editor;
 use secrecy::{ExposeSecret as _, SecretString};
 
 use gpui_kit::{Context, Window};
@@ -62,7 +62,7 @@ impl OxidalApp {
         }
         let weak_app = cx.entity().downgrade();
         let folders = self.folders.clone();
-        let opened = session_dialog::open_session_window(existing, folders, weak_app, cx);
+        let opened = editor::open_session_window(existing, folders, weak_app, cx);
         cx.spawn(async move |this, cx| {
             if let Ok(handle) = opened.await {
                 let _ = this.update(cx, |app, _| app.session_windows.insert(key, handle));
@@ -86,7 +86,7 @@ impl OxidalApp {
         }
         let app = cx.weak_entity();
         let main_window = window.window_handle();
-        let opened = master_password::open(Action::Unlock, cx, move |cx| {
+        let opened = master::open(Action::Unlock, cx, move |cx| {
             let _ = main_window.update(cx, |_, window, cx| {
                 let _ = app.update(cx, |app, cx| then(app, window, cx));
             });
@@ -108,7 +108,7 @@ impl OxidalApp {
         }
         if crate::security::credentials::lock_if_idle(Duration::from_secs(u64::from(minutes) * 60))
         {
-            master_password::refresh(cx);
+            master::refresh(cx);
         }
     }
 

@@ -2,10 +2,10 @@ use std::time::Duration;
 
 use russh::{Channel, ChannelMsg};
 
-use super::backend::{Backend, BackendEvent, EVENT_CAPACITY};
-use super::stats::{self, RemoteStats};
+use super::{Backend, BackendEvent, EVENT_CAPACITY};
 use crate::net::proxy::ProxyConfig;
-use crate::net::ssh_client::{self, SshCredentials};
+use crate::net::ssh::{self, SshCredentials};
+use crate::terminal::stats::{self, RemoteStats};
 
 // Bounds how long the transport thread lingers waiting for the disconnect to flush.
 const DISCONNECT_TIMEOUT: Duration = Duration::from_secs(2);
@@ -71,7 +71,7 @@ async fn run(
     resize_rx: async_channel::Receiver<(u16, u16)>,
     stats_tx: async_channel::Sender<RemoteStats>,
 ) -> anyhow::Result<()> {
-    let session = ssh_client::connect(host, port, credentials, proxy).await?;
+    let session = ssh::connect(host, port, credentials, proxy).await?;
 
     let mut channel = session.channel_open_session().await?;
     channel

@@ -14,9 +14,9 @@ use crate::app::OxidalApp;
 
 mod about;
 mod macros;
-mod session_list;
+mod sessions;
 mod sidebar;
-mod title_bar;
+mod titlebar;
 mod welcome;
 mod workspace;
 

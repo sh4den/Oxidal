@@ -12,14 +12,14 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio_rustls::TlsConnector;
 use zeroize::Zeroizing;
 
-use super::client::{
+use super::sftp::{
     CHUNK_SIZE, MAX_READ, PlannedFile, Progress, RECONNECT_ATTEMPTS, TRANSFER_BUFFER, create_new,
     finish_transfer, plan_upload, reconnect_delay, send_error, transfer_label,
 };
-use super::{SftpClient, SftpCommand, SftpEntry, SftpEvent, join_remote, parent_remote};
 use crate::config::session::FtpSecurity;
+use crate::files::{SftpClient, SftpCommand, SftpEntry, SftpEvent, join_remote, parent_remote};
 use crate::net::proxy::{self, ProxyConfig, Stream};
-use crate::security::cert_trust::{self, CertificateFailure, PinningVerifier};
+use crate::security::certs::{self, CertificateFailure, PinningVerifier};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 const REPLY_TIMEOUT: Duration = Duration::from_secs(30);
@@ -136,7 +136,7 @@ struct Tls {
 
 impl Tls {
     fn new(target: &FtpTarget) -> anyhow::Result<Self> {
-        let (config, verifier) = cert_trust::client_config(&target.host, target.port)?;
+        let (config, verifier) = certs::client_config(&target.host, target.port)?;
         let name = ServerName::try_from(target.host.clone())
             .map_err(|_| anyhow::anyhow!("{} is not a valid TLS server name", target.host))?;
         Ok(Self {
@@ -381,7 +381,7 @@ async fn open(target: &FtpTarget) -> anyhow::Result<Connection> {
     match open_once(target).await {
         Err(err) => match err.downcast_ref::<UntrustedCertificate>() {
             Some(UntrustedCertificate(failure)) => {
-                cert_trust::confirm(&target.host, target.port, failure)
+                certs::confirm(&target.host, target.port, failure)
                     .await
                     .map_err(anyhow::Error::msg)?;
                 open_once(target).await
@@ -666,7 +666,7 @@ impl Connection {
 
     async fn read_dir(&mut self, path: &str) -> anyhow::Result<(String, Vec<SftpEntry>)> {
         let (dir, mut entries) = self.read_dir_unsorted(path).await?;
-        super::sort_entries(&mut entries);
+        crate::files::sort_entries(&mut entries);
         entries.shrink_to_fit();
         Ok((dir, entries))
     }
@@ -919,7 +919,7 @@ async fn execute(
             let path = join_remote(current_dir, &name);
             let result = async {
                 if connection.exists(&path).await? {
-                    anyhow::bail!("\"{}\" already exists", super::display_name(&name));
+                    anyhow::bail!("\"{}\" already exists", crate::files::display_name(&name));
                 }
                 let data = connection.start_transfer(&format!("STOR {path}")).await?;
                 connection.finish(data).await
@@ -944,7 +944,7 @@ async fn execute(
                         out_tx,
                         format!(
                             "Couldn't move: \"{}\" already exists there",
-                            super::display_name(name)
+                            crate::files::display_name(name)
                         ),
                     )
                     .await;
@@ -1133,7 +1133,7 @@ async fn do_read(
     {
         return Err(format!(
             "{remote} is {}, too large to open here",
-            super::format_size(total)
+            crate::files::format_size(total)
         ));
     }
 
@@ -1240,7 +1240,7 @@ async fn plan_download(
     while let Some((remote_dir, local_dir)) = pending.pop() {
         let (_, entries) = connection.read_dir_unsorted(&remote_dir).await?;
         for entry in entries {
-            let local_path = local_dir.join(super::safe_local_name(&entry.name));
+            let local_path = local_dir.join(crate::files::safe_local_name(&entry.name));
             if entry.is_dir {
                 dirs.push(local_path.clone());
                 pending.push((entry.path, local_path));
@@ -1649,5 +1649,5 @@ fn parse_dos_line(line: &str) -> Option<SftpEntry> {
 }
 
 #[cfg(test)]
-#[path = "../../tests/sftp/ftp.rs"]
+#[path = "../../../tests/files/backends/ftp.rs"]
 mod tests;

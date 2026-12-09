@@ -3,7 +3,7 @@ use std::sync::Mutex;
 
 use portable_pty::{CommandBuilder, PtySize, native_pty_system};
 
-use super::backend::{Backend, BackendEvent, EVENT_CAPACITY};
+use super::{Backend, BackendEvent, EVENT_CAPACITY};
 
 const READ_BUF: usize = 64 * 1024;
 

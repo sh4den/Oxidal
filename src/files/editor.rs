@@ -168,11 +168,8 @@ impl EditorWindow {
         let editor_window = self.handle;
         let name = self.name.clone();
 
-        let opened = crate::views::dialog_window::spawn(
-            "Unsaved changes",
-            px(420.),
-            cx,
-            move |dialog, _, _| {
+        let opened =
+            crate::views::dialog::spawn("Unsaved changes", px(420.), cx, move |dialog, _, _| {
                 let view = view.clone();
                 dialog
                     .child(format!(
@@ -206,8 +203,7 @@ impl EditorWindow {
                                 });
                             }),
                     )
-            },
-        );
+            });
         cx.spawn(async move |this, cx| {
             if let Ok(handle) = opened.await {
                 let _ = this.update(cx, |editor, _| editor.close_prompt = Some(handle));

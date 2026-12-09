@@ -1,13 +1,12 @@
-mod client;
+mod backends;
 pub mod editor;
-mod ftp;
-mod local;
 mod panel;
-mod s3;
 mod workspace;
 
 pub use panel::SftpPanel;
 pub use workspace::SftpWorkspace;
+
+use backends::local;
 
 use std::path::PathBuf;
 
@@ -342,10 +341,10 @@ impl FileClient {
     }
 }
 
-pub use client::spawn;
-pub use ftp::{FtpTarget, check as check_ftp, spawn as spawn_ftp};
-pub use local::{home_dir, spawn as spawn_local};
-pub use s3::{S3Target, check as check_s3, endpoint_host, spawn as spawn_s3};
+pub use backends::ftp::{FtpTarget, check as check_ftp, spawn as spawn_ftp};
+pub use backends::local::{home_dir, spawn as spawn_local};
+pub use backends::s3::{S3Target, check as check_s3, endpoint_host, spawn as spawn_s3};
+pub use backends::sftp::spawn;
 
 fn is_deceptive(c: char) -> bool {
     c.is_control()
@@ -553,5 +552,5 @@ pub fn format_permissions(is_dir: bool, mode: Option<u32>) -> String {
 }
 
 #[cfg(test)]
-#[path = "../../tests/sftp.rs"]
+#[path = "../../tests/files.rs"]
 mod tests;

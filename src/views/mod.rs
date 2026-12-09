@@ -1,4 +1,4 @@
-pub mod dialog_window;
+pub mod dialog;
+pub mod editor;
 pub mod forms;
-pub mod session_dialog;
-pub mod settings_view;
+pub mod preferences;

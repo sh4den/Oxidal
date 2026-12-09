@@ -2,7 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use super::{LocalClient, LocalCommand, SftpEntry, SftpEvent};
+use crate::files::{LocalClient, LocalCommand, SftpEntry, SftpEvent};
 
 pub fn spawn(initial: PathBuf) -> LocalClient {
     let (out_tx, out_rx) = async_channel::unbounded::<SftpEvent>();
@@ -82,7 +82,7 @@ fn move_entry(from: &str, to: &str) -> Result<(), String> {
             .unwrap_or_else(|| to.to_string());
         return Err(format!(
             "Couldn't move: \"{}\" already exists there",
-            super::display_name(&name)
+            crate::files::display_name(&name)
         ));
     }
     fs::rename(from, destination).map_err(|err| format!("Couldn't move: {err}"))
@@ -173,7 +173,7 @@ fn read_dir(path: &str) -> std::io::Result<Vec<SftpEntry>> {
         });
     }
 
-    super::sort_entries(&mut entries);
+    crate::files::sort_entries(&mut entries);
     entries.shrink_to_fit();
 
     Ok(entries)
@@ -220,5 +220,5 @@ fn group_of(_metadata: &fs::Metadata) -> Option<String> {
 }
 
 #[cfg(test)]
-#[path = "../../tests/sftp/local.rs"]
+#[path = "../../../tests/files/backends/local.rs"]
 mod tests;

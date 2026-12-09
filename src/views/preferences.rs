@@ -21,7 +21,7 @@ use gpui_kit::{
 use crate::config::settings::{self, AppSettings, EditUploadMode, RemoteOpenMode};
 use crate::config::theme::{ColorSlot, GROUPS, ThemeSettings, all_slots};
 use crate::security::credentials::Protection;
-use crate::security::master_password::{self, Action, ProtectionState};
+use crate::security::master::{self, Action, ProtectionState};
 use crate::terminal::grid::TerminalPalette;
 
 const SWATCH_COLUMN: f32 = 188.;
@@ -153,7 +153,7 @@ impl SettingsView {
 
         cx.observe_global::<AppSettings>(|_, cx| cx.notify())
             .detach();
-        master_password::refresh(cx);
+        master::refresh(cx);
         cx.observe_global::<ProtectionState>(|_, cx| cx.notify())
             .detach();
         // Keeps the font preview in step with the picker and the size box.
@@ -894,7 +894,7 @@ impl SettingsView {
                     .small()
                     .label(label)
                     .on_click(move |_, _, cx| {
-                        master_password::open(action, cx, |_| {}).detach_and_log_err(cx);
+                        master::open(action, cx, |_| {}).detach_and_log_err(cx);
                     })
             }))
             .when(protection == Protection::Unlocked, |this| {
@@ -908,7 +908,7 @@ impl SettingsView {
                         .label("Lock now")
                         .on_click(|_, _, cx| {
                             crate::security::credentials::lock();
-                            master_password::refresh(cx);
+                            master::refresh(cx);
                         }),
                 )
             });
@@ -938,7 +938,7 @@ impl SettingsView {
             .gap_5()
             .max_w(px(560.))
             .when(protection == Protection::Off, |this| {
-                this.child(master_password::recommendation(cx))
+                this.child(master::recommendation(cx))
             })
             .child(field(
                 "Master password",

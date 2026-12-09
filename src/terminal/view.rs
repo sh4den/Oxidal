@@ -14,7 +14,7 @@ use gpui_kit::{
     rgb, size,
 };
 
-use super::backend::{Backend, BackendEvent};
+use super::backends::{Backend, BackendEvent};
 use super::grid::{Cell, Color, Grid, TerminalPalette};
 use super::stats::{self, DiskInfo, RemoteStats, TempInfo};
 use crate::config::macros::Step;

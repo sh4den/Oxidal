@@ -9,9 +9,9 @@ use russh::client::Handle;
 use russh_sftp::client::SftpSession;
 use russh_sftp::protocol::{FileType, OpenFlags};
 
-use super::{SftpClient, SftpCommand, SftpEntry, SftpEvent, join_remote, safe_local_name};
+use crate::files::{SftpClient, SftpCommand, SftpEntry, SftpEvent, join_remote, safe_local_name};
 use crate::net::proxy::ProxyConfig;
-use crate::net::ssh_client::{self, SshCredentials};
+use crate::net::ssh::{self, SshCredentials};
 
 pub(super) const CHUNK_SIZE: usize = 64 * 1024;
 pub(super) const TRANSFER_BUFFER: usize = 1024 * 1024;
@@ -110,7 +110,7 @@ struct Target {
 
 impl Target {
     async fn open(&self) -> anyhow::Result<Connection> {
-        let session = ssh_client::connect(
+        let session = ssh::connect(
             self.host.clone(),
             self.port,
             self.credentials.clone(),
@@ -129,7 +129,7 @@ impl Target {
 }
 
 struct Connection {
-    session: Handle<ssh_client::Handler>,
+    session: Handle<ssh::Handler>,
     sftp: Rc<SftpSession>,
 }
 
@@ -343,7 +343,7 @@ async fn execute(
                     out_tx,
                     format!(
                         "Couldn't move: \"{}\" already exists there",
-                        super::display_name(name)
+                        crate::files::display_name(name)
                     ),
                 )
                 .await;
@@ -444,7 +444,7 @@ async fn refresh_current(
 
 async fn read_dir(sftp: &SftpSession, path: &str) -> anyhow::Result<Vec<SftpEntry>> {
     let mut entries = read_dir_unsorted(sftp, path).await?;
-    super::sort_entries(&mut entries);
+    crate::files::sort_entries(&mut entries);
     entries.shrink_to_fit();
     Ok(entries)
 }
@@ -485,7 +485,7 @@ pub(super) fn transfer_label(path: &std::path::Path, fallback: &str) -> String {
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_else(|| fallback.to_string());
-    super::display_name(&raw)
+    crate::files::display_name(&raw)
 }
 
 async fn copy_up(
@@ -629,7 +629,7 @@ async fn do_read(
     if total > MAX_READ {
         return Err(format!(
             "{remote} is {}, too large to open here",
-            super::format_size(total)
+            crate::files::format_size(total)
         ));
     }
 
@@ -868,5 +868,5 @@ async fn do_download_dir(
 }
 
 #[cfg(test)]
-#[path = "../../tests/sftp/client.rs"]
+#[path = "../../../tests/files/backends/sftp.rs"]
 mod tests;

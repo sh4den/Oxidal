@@ -116,18 +116,13 @@ impl OxidalApp {
             }
             Err(err) => {
                 let message = format!("\"{}\" can't run: {err}", item.name);
-                crate::views::dialog_window::open(
-                    "Macro Error",
-                    px(420.),
-                    cx,
-                    move |dialog, _, _| {
-                        dialog.child(message.clone()).button(
-                            gpui_kit::component::button::Button::new("ok")
-                                .label("OK")
-                                .on_click(|_, window, _| window.remove_window()),
-                        )
-                    },
-                );
+                crate::views::dialog::open("Macro Error", px(420.), cx, move |dialog, _, _| {
+                    dialog.child(message.clone()).button(
+                        gpui_kit::component::button::Button::new("ok")
+                            .label("OK")
+                            .on_click(|_, window, _| window.remove_window()),
+                    )
+                });
             }
         }
     }

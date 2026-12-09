@@ -1,7 +1,7 @@
 use crate::config::session::{self, Session, SessionFolder};
-use crate::sftp::{SftpPanel, SftpWorkspace};
+use crate::files::{SftpPanel, SftpWorkspace};
 use crate::terminal::TerminalView;
-use crate::views::settings_view::SettingsView;
+use crate::views::preferences::SettingsView;
 
 use gpui_kit::{
     AnyWindowHandle, AppContext as _, Context, Entity, Hsla, ScrollHandle, SharedString, Window,
@@ -118,14 +118,14 @@ impl OxidalApp {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let window_handle = window.window_handle();
         Self::forward_prompts(
-            crate::security::host_keys::requests(),
-            crate::security::host_keys::open_prompt,
+            crate::security::hosts::requests(),
+            crate::security::hosts::open_prompt,
             window_handle,
             cx,
         );
         Self::forward_prompts(
-            crate::security::cert_trust::requests(),
-            crate::security::cert_trust::open_prompt,
+            crate::security::certs::requests(),
+            crate::security::certs::open_prompt,
             window_handle,
             cx,
         );
@@ -141,8 +141,8 @@ impl OxidalApp {
         })
         .detach();
 
-        crate::security::master_password::refresh(cx);
-        cx.observe_global::<crate::security::master_password::ProtectionState>(
+        crate::security::master::refresh(cx);
+        cx.observe_global::<crate::security::master::ProtectionState>(
             Self::forget_secrets_when_locked,
         )
         .detach();

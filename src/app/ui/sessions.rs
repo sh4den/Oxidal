@@ -1,5 +1,5 @@
 use crate::config::session::{Session, SessionFolder, SessionKind, folder_is_within};
-use crate::views::session_dialog;
+use crate::views::editor;
 use gpui_kit::assets::IconName as Lucide;
 
 use gpui_kit::{
@@ -232,7 +232,7 @@ impl OxidalApp {
                             .on_click(cx.listener(move |_view, _, _window, cx| {
                                 let weak_app = cx.weak_entity();
                                 let name = name.clone();
-                                crate::views::dialog_window::open(
+                                crate::views::dialog::open(
                                     "Delete Session",
                                     px(400.),
                                     cx,
@@ -427,7 +427,7 @@ impl OxidalApp {
                             .on_click(cx.listener(move |view, _, _window, cx| {
                                 let folders = view.folders.clone();
                                 let weak_app = cx.weak_entity();
-                                session_dialog::open_new_folder_dialog(
+                                editor::open_new_folder_dialog(
                                     Some(folder_id),
                                     folders,
                                     weak_app,
@@ -449,9 +449,7 @@ impl OxidalApp {
                                 };
                                 let folders = view.folders.clone();
                                 let weak_app = cx.weak_entity();
-                                session_dialog::open_edit_folder_dialog(
-                                    folder, folders, weak_app, cx,
-                                );
+                                editor::open_edit_folder_dialog(folder, folders, weak_app, cx);
                             })),
                     )
                     .child(
@@ -631,9 +629,7 @@ impl OxidalApp {
                                     .on_click(cx.listener(|view, _, _window, cx| {
                                         let folders = view.folders.clone();
                                         let weak_app = cx.weak_entity();
-                                        session_dialog::open_new_folder_dialog(
-                                            None, folders, weak_app, cx,
-                                        );
+                                        editor::open_new_folder_dialog(None, folders, weak_app, cx);
                                     })),
                             )
                             .child(

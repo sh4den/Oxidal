@@ -89,7 +89,7 @@ impl client::Handler for Handler {
     ) -> Result<bool, Self::Error> {
         let checked = match server_public_key {
             russh::keys::PublicKeyOrCertificate::PublicKey { key, .. } => {
-                crate::security::host_keys::verify(&self.host, self.port, key).await
+                crate::security::hosts::verify(&self.host, self.port, key).await
             }
             russh::keys::PublicKeyOrCertificate::Certificate(_) => Err(format!(
                 "{} offered a host certificate, which Oxidal cannot verify",
@@ -300,5 +300,5 @@ pub async fn connect(
 }
 
 #[cfg(test)]
-#[path = "../../tests/net/ssh_client.rs"]
+#[path = "../../tests/net/ssh.rs"]
 mod tests;

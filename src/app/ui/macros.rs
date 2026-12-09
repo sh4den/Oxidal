@@ -37,7 +37,7 @@ pub(in crate::app) fn open_macro_editor(
     } else {
         "New Macro"
     };
-    crate::views::dialog_window::open_with(title, px(560.), cx, move |window, cx| {
+    crate::views::dialog::open_with(title, px(560.), cx, move |window, cx| {
         let id = existing.as_ref().map(|m| m.id);
         let name = cx.new(|cx| {
             InputState::new(window, cx)
@@ -381,7 +381,7 @@ fn confirm_delete(
     weak_app: WeakEntity<OxidalApp>,
     cx: &mut App,
 ) {
-    crate::views::dialog_window::open("Delete Macro", px(400.), cx, move |dialog, _, _| {
+    crate::views::dialog::open("Delete Macro", px(400.), cx, move |dialog, _, _| {
         let weak_app = weak_app.clone();
         dialog
             .child(format!("Delete the macro \"{name}\"?"))

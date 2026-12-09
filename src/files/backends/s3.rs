@@ -12,10 +12,8 @@ use s3::error::S3Error;
 use secrecy::{ExposeSecret as _, SecretString};
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt as _, ReadBuf};
 
-use super::client::{
-    MAX_READ, create_new, finish_transfer, plan_upload, send_error, transfer_label,
-};
-use super::{SftpClient, SftpCommand, SftpEntry, SftpEvent, join_remote};
+use super::sftp::{MAX_READ, create_new, finish_transfer, plan_upload, send_error, transfer_label};
+use crate::files::{SftpClient, SftpCommand, SftpEntry, SftpEvent, join_remote};
 
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
 const DEFAULT_REGION: &str = "us-east-1";
@@ -346,7 +344,7 @@ impl Store {
         let dir = normalize_dir(path);
         let Some(location) = locate(self.target.fixed_bucket(), &dir) else {
             let mut entries = self.list_buckets().await?;
-            super::sort_entries(&mut entries);
+            crate::files::sort_entries(&mut entries);
             return Ok((dir, entries));
         };
         let prefix = location.prefix();
@@ -388,7 +386,7 @@ impl Store {
             }
         }
         if location.key.is_empty() || !entries.is_empty() || self.dir_exists(&location).await? {
-            super::sort_entries(&mut entries);
+            crate::files::sort_entries(&mut entries);
             Ok((dir, entries))
         } else {
             anyhow::bail!("no such folder")
@@ -482,7 +480,10 @@ impl Store {
         }
         if self.exists(&to).await? {
             let name = to.key.rsplit('/').next().unwrap_or(&to.key);
-            anyhow::bail!("\"{}\" already exists there", super::display_name(name));
+            anyhow::bail!(
+                "\"{}\" already exists there",
+                crate::files::display_name(name)
+            );
         }
         if self.object_size(&from).await?.is_some() {
             self.copy(&from.bucket, &from.key, &to.key).await?;
@@ -685,7 +686,7 @@ async fn execute(
                     bucket: dir.bucket.clone(),
                 };
                 if store.exists(&location).await? {
-                    anyhow::bail!("\"{}\" already exists", super::display_name(&name));
+                    anyhow::bail!("\"{}\" already exists", crate::files::display_name(&name));
                 }
                 store.put_empty(&location, &location.key).await
             }
@@ -830,7 +831,7 @@ async fn do_read(
         if total > MAX_READ {
             anyhow::bail!(
                 "it is {}, too large to open here",
-                super::format_size(total)
+                crate::files::format_size(total)
             );
         }
         let _ = out_tx
@@ -941,7 +942,7 @@ fn local_destination(root: &Path, relative: &str) -> Option<PathBuf> {
         if segment == "." || segment == ".." {
             return None;
         }
-        path.push(super::safe_local_name(segment));
+        path.push(crate::files::safe_local_name(segment));
     }
     Some(path)
 }
@@ -1010,5 +1011,5 @@ async fn do_download_dir(
 }
 
 #[cfg(test)]
-#[path = "../../tests/sftp/s3.rs"]
+#[path = "../../../tests/files/backends/s3.rs"]
 mod tests;

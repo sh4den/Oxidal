@@ -7,7 +7,7 @@ use gpui_kit::component::button::Button;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, h_flex, v_flex};
 
 pub(super) fn open_about_dialog(cx: &mut gpui_kit::App) {
-    crate::views::dialog_window::open("About", px(420.), cx, |dialog, _window, cx| {
+    crate::views::dialog::open("About", px(420.), cx, |dialog, _window, cx| {
         let muted = cx.theme().muted_foreground;
         dialog
             .child(

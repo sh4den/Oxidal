@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
-use super::backend::{Backend, BackendEvent, EVENT_CAPACITY};
+use super::{Backend, BackendEvent, EVENT_CAPACITY};
 use crate::net::proxy::ProxyConfig;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -381,5 +381,5 @@ impl Telnet {
 }
 
 #[cfg(test)]
-#[path = "../../tests/terminal/telnet.rs"]
+#[path = "../../../tests/terminal/backends/telnet.rs"]
 mod tests;

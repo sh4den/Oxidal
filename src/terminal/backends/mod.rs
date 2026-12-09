@@ -1,3 +1,8 @@
+pub mod local;
+pub mod serial;
+pub mod ssh;
+pub mod telnet;
+
 pub const EVENT_CAPACITY: usize = 64;
 
 pub enum BackendEvent {

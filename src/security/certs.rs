@@ -20,7 +20,7 @@ use rustls::{
 };
 use sha2::{Digest as _, Sha256};
 
-use crate::security::host_keys::detail;
+use crate::security::hosts::detail;
 
 const PROMPT_TIMEOUT: Duration = Duration::from_secs(120);
 const REJECTION_TTL: Duration = Duration::from_secs(8);
@@ -322,7 +322,7 @@ pub fn open_prompt(request: CertificateRequest, _window: &mut Window, cx: &mut A
         "Untrusted certificate"
     };
 
-    crate::views::dialog_window::open(title, px(540.), cx, move |dialog, _window, cx| {
+    crate::views::dialog::open(title, px(540.), cx, move |dialog, _window, cx| {
         let request = request.clone();
         let muted = cx.theme().muted_foreground;
         let tone = if changed {
@@ -416,5 +416,5 @@ pub fn open_prompt(request: CertificateRequest, _window: &mut Window, cx: &mut A
 }
 
 #[cfg(test)]
-#[path = "../../tests/security/cert_trust.rs"]
+#[path = "../../tests/security/certs.rs"]
 mod tests;
