@@ -49,6 +49,7 @@ macro_rules! secondary {
 
 fn main() {
     hardening::harden_process();
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let application = gpui_kit::platform::application().with_assets(crate::assets::Assets);
 
     application.run(move |cx: &mut App| {
