@@ -82,7 +82,9 @@ impl OxidalApp {
 
     fn effective_sidebar_mode(&self) -> SidebarMode {
         match self.sidebar_mode {
-            SidebarMode::Explorer if self.active_sftp_panel().is_none() => SidebarMode::Sessions,
+            SidebarMode::Explorer if self.active_explorer_panel().is_none() => {
+                SidebarMode::Sessions
+            }
             mode => mode,
         }
     }
@@ -153,7 +155,7 @@ impl OxidalApp {
         let sessions_active = !self.sidebar_collapsed && mode == SidebarMode::Sessions;
         let explorer_active = !self.sidebar_collapsed && mode == SidebarMode::Explorer;
         let macros_active = !self.sidebar_collapsed && mode == SidebarMode::Macros;
-        let has_explorer = self.active_sftp_panel().is_some();
+        let has_explorer = self.active_explorer_panel().is_some();
 
         v_flex()
             .w(px(72.))
@@ -213,7 +215,7 @@ impl OxidalApp {
     }
 
     fn render_explorer_panel(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let content = match self.active_sftp_panel() {
+        let content = match self.active_explorer_panel() {
             Some(sftp) => sftp.into_any_element(),
             None => v_flex()
                 .flex_1()

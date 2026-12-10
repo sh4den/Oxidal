@@ -1,5 +1,5 @@
 use crate::config::session::{self, Session, SessionFolder};
-use crate::explorer::{SftpPanel, SftpWorkspace};
+use crate::explorer::{ExplorerPanel, ExplorerWorkspace};
 use crate::terminal::TerminalView;
 use crate::views::preferences::SettingsView;
 
@@ -30,10 +30,10 @@ use ui::SidebarPane;
 enum TabContent {
     Terminal(Entity<TerminalView>),
     SshSession {
-        sftp: Entity<SftpPanel>,
+        sftp: Entity<ExplorerPanel>,
         terminal: Entity<TerminalView>,
     },
-    Sftp(Entity<SftpWorkspace>),
+    Explorer(Entity<ExplorerWorkspace>),
     Settings(Entity<SettingsView>),
     Message(SharedString),
 }

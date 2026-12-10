@@ -3,15 +3,15 @@ pub mod editor;
 mod panel;
 mod workspace;
 
-pub use panel::SftpPanel;
-pub use workspace::SftpWorkspace;
+pub use panel::ExplorerPanel;
+pub use workspace::ExplorerWorkspace;
 
 use backends::local;
 
 use std::path::PathBuf;
 
 #[derive(Clone)]
-pub struct SftpEntry {
+pub struct FileEntry {
     pub name: String,
     pub path: String,
     pub is_dir: bool,
@@ -24,7 +24,7 @@ pub struct SftpEntry {
     pub group: Option<String>,
 }
 
-enum SftpCommand {
+enum RemoteCommand {
     List {
         path: String,
     },
@@ -85,10 +85,10 @@ enum LocalCommand {
     RemoveDir { path: String },
 }
 
-enum SftpEvent {
+enum FileEvent {
     Listing {
         path: String,
-        entries: Vec<SftpEntry>,
+        entries: Vec<FileEntry>,
     },
     Error(String),
     Reconnecting(String),
@@ -111,39 +111,39 @@ enum SftpEvent {
 }
 
 #[derive(Clone)]
-pub struct SftpClient {
-    events: async_channel::Receiver<SftpEvent>,
-    commands: async_channel::Sender<SftpCommand>,
+pub struct RemoteClient {
+    events: async_channel::Receiver<FileEvent>,
+    commands: async_channel::Sender<RemoteCommand>,
 }
 
-impl SftpClient {
+impl RemoteClient {
     pub fn list(&self, path: impl Into<String>) {
         let _ = self
             .commands
-            .send_blocking(SftpCommand::List { path: path.into() });
+            .send_blocking(RemoteCommand::List { path: path.into() });
     }
 
     pub fn create_dir(&self, name: impl Into<String>) {
         let _ = self
             .commands
-            .send_blocking(SftpCommand::CreateDir { name: name.into() });
+            .send_blocking(RemoteCommand::CreateDir { name: name.into() });
     }
 
     pub fn create_file(&self, name: impl Into<String>) {
         let _ = self
             .commands
-            .send_blocking(SftpCommand::CreateFile { name: name.into() });
+            .send_blocking(RemoteCommand::CreateFile { name: name.into() });
     }
 
     pub fn rename(&self, from: impl Into<String>, to: impl Into<String>) {
-        let _ = self.commands.send_blocking(SftpCommand::Rename {
+        let _ = self.commands.send_blocking(RemoteCommand::Rename {
             from: from.into(),
             to: to.into(),
         });
     }
 
     pub fn move_entry(&self, from: impl Into<String>, to: impl Into<String>) {
-        let _ = self.commands.send_blocking(SftpCommand::Move {
+        let _ = self.commands.send_blocking(RemoteCommand::Move {
             from: from.into(),
             to: to.into(),
         });
@@ -152,24 +152,24 @@ impl SftpClient {
     pub fn remove_file(&self, path: impl Into<String>) {
         let _ = self
             .commands
-            .send_blocking(SftpCommand::RemoveFile { path: path.into() });
+            .send_blocking(RemoteCommand::RemoveFile { path: path.into() });
     }
 
     pub fn remove_dir(&self, path: impl Into<String>) {
         let _ = self
             .commands
-            .send_blocking(SftpCommand::RemoveDir { path: path.into() });
+            .send_blocking(RemoteCommand::RemoveDir { path: path.into() });
     }
 
     pub fn upload(&self, local: PathBuf, remote: impl Into<String>) {
-        let _ = self.commands.send_blocking(SftpCommand::Upload {
+        let _ = self.commands.send_blocking(RemoteCommand::Upload {
             local,
             remote: remote.into(),
         });
     }
 
     pub fn download(&self, remote: impl Into<String>, local: PathBuf) {
-        let _ = self.commands.send_blocking(SftpCommand::Download {
+        let _ = self.commands.send_blocking(RemoteCommand::Download {
             remote: remote.into(),
             local,
             open_when_done: false,
@@ -177,7 +177,7 @@ impl SftpClient {
     }
 
     pub fn download_and_open(&self, remote: impl Into<String>, local: PathBuf) {
-        let _ = self.commands.send_blocking(SftpCommand::Download {
+        let _ = self.commands.send_blocking(RemoteCommand::Download {
             remote: remote.into(),
             local,
             open_when_done: true,
@@ -185,7 +185,7 @@ impl SftpClient {
     }
 
     pub fn read_file(&self, remote: impl Into<String>) {
-        let _ = self.commands.send_blocking(SftpCommand::Read {
+        let _ = self.commands.send_blocking(RemoteCommand::Read {
             remote: remote.into(),
         });
     }
@@ -196,7 +196,7 @@ impl SftpClient {
         bytes: Vec<u8>,
     ) -> async_channel::Receiver<Option<String>> {
         let (ack_tx, ack_rx) = async_channel::bounded(1);
-        let _ = self.commands.send_blocking(SftpCommand::Write {
+        let _ = self.commands.send_blocking(RemoteCommand::Write {
             remote: remote.into(),
             bytes,
             ack: ack_tx,
@@ -205,14 +205,14 @@ impl SftpClient {
     }
 
     pub fn upload_dir(&self, local: PathBuf, remote: impl Into<String>) {
-        let _ = self.commands.send_blocking(SftpCommand::UploadDir {
+        let _ = self.commands.send_blocking(RemoteCommand::UploadDir {
             local,
             remote: remote.into(),
         });
     }
 
     pub fn download_dir(&self, remote: impl Into<String>, local: PathBuf) {
-        let _ = self.commands.send_blocking(SftpCommand::DownloadDir {
+        let _ = self.commands.send_blocking(RemoteCommand::DownloadDir {
             remote: remote.into(),
             local,
         });
@@ -221,7 +221,7 @@ impl SftpClient {
 
 #[derive(Clone)]
 pub struct LocalClient {
-    events: async_channel::Receiver<SftpEvent>,
+    events: async_channel::Receiver<FileEvent>,
     commands: async_channel::Sender<LocalCommand>,
 }
 
@@ -243,11 +243,11 @@ pub struct FileDrag {
 #[derive(Clone)]
 pub enum FileClient {
     Local(LocalClient),
-    Remote(SftpClient),
+    Remote(RemoteClient),
 }
 
 impl FileClient {
-    fn events(&self) -> async_channel::Receiver<SftpEvent> {
+    fn events(&self) -> async_channel::Receiver<FileEvent> {
         match self {
             FileClient::Local(client) => client.events.clone(),
             FileClient::Remote(client) => client.events.clone(),
@@ -362,7 +362,7 @@ pub fn display_name(name: &str) -> String {
         .collect()
 }
 
-fn sort_entries(entries: &mut [SftpEntry]) {
+fn sort_entries(entries: &mut [FileEntry]) {
     entries.sort_by_cached_key(|entry| (!entry.is_dir, entry.name.to_lowercase()));
 }
 
@@ -523,7 +523,7 @@ pub fn format_modified(unix_secs: u64) -> String {
         .unwrap_or_default()
 }
 
-pub fn format_kind(entry: &SftpEntry) -> String {
+pub fn format_kind(entry: &FileEntry) -> String {
     if entry.is_dir {
         return "Folder".to_string();
     }

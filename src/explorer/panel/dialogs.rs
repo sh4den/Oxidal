@@ -9,12 +9,12 @@ use gpui_kit::{
 };
 
 use crate::config::settings::AppSettings;
-use crate::explorer::{FileClient, SftpEntry, display_name, join_path, parent_path};
+use crate::explorer::{FileClient, FileEntry, display_name, join_path, parent_path};
 use crate::views::dialog::DialogContent;
 
-use super::SftpPanel;
+use super::ExplorerPanel;
 
-impl SftpPanel {
+impl ExplorerPanel {
     pub(super) fn hide_column_hint_dialog(&self, cx: &mut Context<Self>) {
         crate::views::dialog::open(
             "Hide the scroll hint",
@@ -74,7 +74,7 @@ impl SftpPanel {
         });
     }
 
-    pub(super) fn rename_dialog(&self, entry: SftpEntry, cx: &mut Context<Self>) {
+    pub(super) fn rename_dialog(&self, entry: FileEntry, cx: &mut Context<Self>) {
         let client = self.client.clone();
         let side = self.side;
         let parent = parent_path(side, &entry.path);
@@ -97,7 +97,7 @@ impl SftpPanel {
         });
     }
 
-    pub(super) fn delete_dialog(&self, entry: SftpEntry, cx: &mut Context<Self>) {
+    pub(super) fn delete_dialog(&self, entry: FileEntry, cx: &mut Context<Self>) {
         let client = self.client.clone();
 
         crate::views::dialog::open("Delete", px(400.), cx, move |dialog, _window, _cx| {

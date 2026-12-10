@@ -7,7 +7,7 @@ use zeroize::Zeroizing;
 
 use crate::config::session::FtpSecurity;
 use crate::explorer::backends::sftp::{CHUNK_SIZE, RECONNECT_ATTEMPTS, reconnect_delay};
-use crate::explorer::{SftpCommand, SftpEntry, SftpEvent, join_remote, parent_remote};
+use crate::explorer::{FileEntry, FileEvent, RemoteCommand, join_remote, parent_remote};
 use crate::net::proxy::{self, ProxyConfig, Stream};
 use crate::security::certs::{self};
 
@@ -349,7 +349,7 @@ impl Connection {
     pub(super) async fn read_dir(
         &mut self,
         path: &str,
-    ) -> anyhow::Result<(String, Vec<SftpEntry>)> {
+    ) -> anyhow::Result<(String, Vec<FileEntry>)> {
         let (dir, mut entries) = self.read_dir_unsorted(path).await?;
         crate::explorer::sort_entries(&mut entries);
         entries.shrink_to_fit();
@@ -359,7 +359,7 @@ impl Connection {
     pub(super) async fn read_dir_unsorted(
         &mut self,
         path: &str,
-    ) -> anyhow::Result<(String, Vec<SftpEntry>)> {
+    ) -> anyhow::Result<(String, Vec<FileEntry>)> {
         let direct = if self.features.mlsd {
             plain_absolute(path)
         } else {
@@ -404,7 +404,7 @@ impl Connection {
             parse_listing(&raw, |line| parse_list_line(line, today))
         };
 
-        let entries: Vec<SftpEntry> = entries
+        let entries: Vec<FileEntry> = entries
             .into_iter()
             .filter(|entry| entry.name != "." && entry.name != "..")
             .map(|mut entry| {
@@ -490,13 +490,13 @@ pub(super) async fn write_data(stream: &mut Box<dyn Stream>, buf: &[u8]) -> anyh
 pub(super) async fn reconnect(
     target: &FtpTarget,
     current_dir: &mut String,
-    out_tx: &async_channel::Sender<SftpEvent>,
-    cmd_rx: &async_channel::Receiver<SftpCommand>,
+    out_tx: &async_channel::Sender<FileEvent>,
+    cmd_rx: &async_channel::Receiver<RemoteCommand>,
 ) -> anyhow::Result<Connection> {
     let mut last_err = anyhow::anyhow!("the connection was lost");
     for attempt in 0..RECONNECT_ATTEMPTS {
         let _ = out_tx
-            .send(SftpEvent::Reconnecting(format!(
+            .send(FileEvent::Reconnecting(format!(
                 "Connection lost, reconnecting (attempt {} of {RECONNECT_ATTEMPTS})...",
                 attempt + 1
             )))

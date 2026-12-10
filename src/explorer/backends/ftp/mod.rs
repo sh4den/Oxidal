@@ -10,7 +10,7 @@ use jiff::civil::Date;
 use secrecy::{ExposeSecret as _, SecretString};
 
 use crate::config::session::FtpSecurity;
-use crate::explorer::{SftpClient, SftpCommand, SftpEvent};
+use crate::explorer::{FileEvent, RemoteClient, RemoteCommand};
 use crate::net::proxy::ProxyConfig;
 
 use connection::open;
@@ -64,9 +64,9 @@ impl FtpTarget {
     }
 }
 
-pub fn spawn(target: FtpTarget) -> SftpClient {
-    let (out_tx, out_rx) = async_channel::unbounded::<SftpEvent>();
-    let (cmd_tx, cmd_rx) = async_channel::unbounded::<SftpCommand>();
+pub fn spawn(target: FtpTarget) -> RemoteClient {
+    let (out_tx, out_rx) = async_channel::unbounded::<FileEvent>();
+    let (cmd_tx, cmd_rx) = async_channel::unbounded::<RemoteCommand>();
 
     std::thread::spawn(move || {
         let runtime = match tokio::runtime::Builder::new_current_thread()
@@ -75,15 +75,15 @@ pub fn spawn(target: FtpTarget) -> SftpClient {
         {
             Ok(rt) => rt,
             Err(e) => {
-                let _ = out_tx.send_blocking(SftpEvent::Closed(Some(e.to_string())));
+                let _ = out_tx.send_blocking(FileEvent::Closed(Some(e.to_string())));
                 return;
             }
         };
         let result = runtime.block_on(run(target, out_tx.clone(), cmd_rx));
-        let _ = out_tx.send_blocking(SftpEvent::Closed(result.err().map(|e| e.to_string())));
+        let _ = out_tx.send_blocking(FileEvent::Closed(result.err().map(|e| e.to_string())));
     });
 
-    SftpClient {
+    RemoteClient {
         events: out_rx,
         commands: cmd_tx,
     }

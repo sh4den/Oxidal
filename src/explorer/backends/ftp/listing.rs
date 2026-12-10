@@ -1,7 +1,7 @@
 use jiff::civil::{Date, Time};
 use jiff::tz::TimeZone;
 
-use crate::explorer::SftpEntry;
+use crate::explorer::FileEntry;
 
 pub(super) fn plain_absolute(path: &str) -> Option<String> {
     if !path.starts_with('/')
@@ -73,8 +73,8 @@ pub(super) fn parse_pasv(text: &str) -> Option<u16> {
 
 pub(super) fn parse_listing(
     raw: &[u8],
-    parse: impl Fn(&str) -> Option<SftpEntry>,
-) -> Vec<SftpEntry> {
+    parse: impl Fn(&str) -> Option<FileEntry>,
+) -> Vec<FileEntry> {
     String::from_utf8_lossy(raw)
         .lines()
         .map(|line| line.trim_end_matches('\r'))
@@ -83,8 +83,8 @@ pub(super) fn parse_listing(
         .collect()
 }
 
-pub(super) fn empty_entry(name: String) -> SftpEntry {
-    SftpEntry {
+pub(super) fn empty_entry(name: String) -> FileEntry {
+    FileEntry {
         name,
         path: String::new(),
         is_dir: false,
@@ -98,7 +98,7 @@ pub(super) fn empty_entry(name: String) -> SftpEntry {
     }
 }
 
-pub(super) fn parse_mlsd_line(line: &str) -> Option<SftpEntry> {
+pub(super) fn parse_mlsd_line(line: &str) -> Option<FileEntry> {
     let (facts, name) = line.split_once(' ')?;
     if name.is_empty() {
         return None;
@@ -203,7 +203,7 @@ pub(super) fn month_number(token: &str) -> Option<u32> {
         .map(|ix| ix as u32 + 1)
 }
 
-pub(super) fn parse_list_line(line: &str, today: Date) -> Option<SftpEntry> {
+pub(super) fn parse_list_line(line: &str, today: Date) -> Option<FileEntry> {
     parse_unix_line(line, today).or_else(|| parse_dos_line(line))
 }
 
@@ -222,7 +222,7 @@ pub(super) fn parse_mode(perms: &str) -> Option<u32> {
     Some(mode)
 }
 
-pub(super) fn parse_unix_line(line: &str, today: Date) -> Option<SftpEntry> {
+pub(super) fn parse_unix_line(line: &str, today: Date) -> Option<FileEntry> {
     let parts = tokens(line);
     let perms = parts.first()?.1;
     let kind = perms.chars().next()?;
@@ -269,7 +269,7 @@ pub(super) fn parse_unix_line(line: &str, today: Date) -> Option<SftpEntry> {
     Some(entry)
 }
 
-pub(super) fn parse_dos_line(line: &str) -> Option<SftpEntry> {
+pub(super) fn parse_dos_line(line: &str) -> Option<FileEntry> {
     let parts = tokens(line);
     let (_, date) = *parts.first()?;
     let (_, time) = *parts.get(1)?;

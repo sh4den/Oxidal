@@ -1,5 +1,5 @@
 use crate::config::session::SessionKind;
-use crate::explorer::{SftpPanel, SftpWorkspace};
+use crate::explorer::{ExplorerPanel, ExplorerWorkspace};
 use crate::terminal::{self, TerminalEvent, TerminalView};
 use crate::views::preferences::SettingsView;
 
@@ -107,7 +107,7 @@ impl OxidalApp {
                     .new(|cx| TerminalView::new(backend, TERM_ROWS, TERM_COLS, stats, window, cx));
                 let weak_app = cx.entity().downgrade();
                 let sftp = cx.new(|cx| {
-                    SftpPanel::new(
+                    ExplorerPanel::new(
                         target.host.clone(),
                         target.port,
                         target.credentials(),
@@ -147,8 +147,8 @@ impl OxidalApp {
             }
             SessionKind::Sftp => {
                 let weak_app = cx.entity().downgrade();
-                TabContent::Sftp(cx.new(|cx| {
-                    SftpWorkspace::new(
+                TabContent::Explorer(cx.new(|cx| {
+                    ExplorerWorkspace::new(
                         target.host.clone(),
                         target.port,
                         target.credentials(),
@@ -165,8 +165,8 @@ impl OxidalApp {
             }
             SessionKind::Ftp => {
                 let weak_app = cx.entity().downgrade();
-                TabContent::Sftp(cx.new(|cx| {
-                    SftpWorkspace::ftp(
+                TabContent::Explorer(cx.new(|cx| {
+                    ExplorerWorkspace::ftp(
                         target.ftp_target(),
                         target.show_hidden_files,
                         move |value, cx| {
@@ -180,8 +180,8 @@ impl OxidalApp {
             }
             SessionKind::S3 => {
                 let weak_app = cx.entity().downgrade();
-                TabContent::Sftp(cx.new(|cx| {
-                    SftpWorkspace::s3(
+                TabContent::Explorer(cx.new(|cx| {
+                    ExplorerWorkspace::s3(
                         target.s3_target(),
                         target.show_hidden_files,
                         move |value, cx| {
@@ -248,7 +248,7 @@ impl OxidalApp {
         cx.notify();
     }
 
-    pub(super) fn active_sftp_panel(&self) -> Option<Entity<SftpPanel>> {
+    pub(super) fn active_explorer_panel(&self) -> Option<Entity<ExplorerPanel>> {
         self.active_tab
             .and_then(|index| self.tabs.get(index))
             .and_then(|tab| match &tab.content {

@@ -13,10 +13,10 @@ use gpui_kit::{
 
 use crate::explorer::{FileDrag, PanelSide};
 
-use super::SftpPanel;
+use super::ExplorerPanel;
 use super::drag::accepts_drop;
 
-impl SftpPanel {
+impl ExplorerPanel {
     pub(super) fn render_toolbar(&self, cx: &mut Context<Self>) -> AnyElement {
         let view = cx.entity();
         let show_hidden = self.show_hidden;

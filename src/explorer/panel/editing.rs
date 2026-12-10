@@ -10,10 +10,10 @@ use gpui_kit::{ClickEvent, Context, ParentElement as _, Styled as _, Window, div
 
 use crate::config::settings::{AppSettings, EditUploadMode, RemoteOpenMode};
 use crate::explorer::{
-    FileClient, PanelSide, SftpEntry, display_name, is_runnable, safe_local_name,
+    FileClient, FileEntry, PanelSide, display_name, is_runnable, safe_local_name,
 };
 
-use super::SftpPanel;
+use super::ExplorerPanel;
 
 pub(super) const EDIT_POLL_INTERVAL: Duration = Duration::from_secs(1);
 pub(super) const EDIT_SETTLE_TIME: Duration = Duration::from_millis(500);
@@ -38,8 +38,8 @@ pub(super) fn edited_label(local: &std::path::Path, remote: &str) -> String {
     display_name(&raw)
 }
 
-impl SftpPanel {
-    pub(super) fn open_entry(&mut self, entry: &SftpEntry, cx: &mut Context<Self>) {
+impl ExplorerPanel {
+    pub(super) fn open_entry(&mut self, entry: &FileEntry, cx: &mut Context<Self>) {
         if entry.is_dir {
             self.navigate(entry.path.clone(), cx);
         } else {
@@ -52,7 +52,7 @@ impl SftpPanel {
         }
     }
 
-    pub(super) fn open_remote(&mut self, entry: &SftpEntry, cx: &mut Context<Self>) {
+    pub(super) fn open_remote(&mut self, entry: &FileEntry, cx: &mut Context<Self>) {
         match cx.global::<AppSettings>().remote_open {
             Some(RemoteOpenMode::Editor) => self.open_in_editor(entry, cx),
             Some(RemoteOpenMode::DefaultApp) => self.open_file(entry, cx),
@@ -61,7 +61,7 @@ impl SftpPanel {
         }
     }
 
-    pub(super) fn first_open_dialog(&self, entry: SftpEntry, cx: &mut Context<Self>) {
+    pub(super) fn first_open_dialog(&self, entry: FileEntry, cx: &mut Context<Self>) {
         let view = cx.entity();
         let name = display_name(&entry.name);
 
@@ -142,7 +142,7 @@ impl SftpPanel {
         );
     }
 
-    pub(super) fn choose_open_dialog(&self, entry: SftpEntry, cx: &mut Context<Self>) {
+    pub(super) fn choose_open_dialog(&self, entry: FileEntry, cx: &mut Context<Self>) {
         let view = cx.entity();
         let title = format!("Open \"{}\"", display_name(&entry.name));
 
@@ -179,7 +179,7 @@ impl SftpPanel {
         });
     }
 
-    pub(super) fn open_file(&mut self, entry: &SftpEntry, cx: &mut Context<Self>) {
+    pub(super) fn open_file(&mut self, entry: &FileEntry, cx: &mut Context<Self>) {
         if self.side == PanelSide::Local {
             if let Err(err) = open::that_detached(&entry.path) {
                 self.error = Some(format!(
@@ -205,7 +205,7 @@ impl SftpPanel {
         self.download_and_watch(entry, cx);
     }
 
-    pub(super) fn download_and_watch(&mut self, entry: &SftpEntry, cx: &mut Context<Self>) {
+    pub(super) fn download_and_watch(&mut self, entry: &FileEntry, cx: &mut Context<Self>) {
         let name = safe_local_name(&entry.name);
         let dir = match crate::platform::tempdir::private_dir("oxidal-open") {
             Ok(dir) => dir,
@@ -229,7 +229,7 @@ impl SftpPanel {
         }
     }
 
-    pub(super) fn open_in_editor(&mut self, entry: &SftpEntry, cx: &mut Context<Self>) {
+    pub(super) fn open_in_editor(&mut self, entry: &FileEntry, cx: &mut Context<Self>) {
         let FileClient::Remote(client) = &self.client else {
             return;
         };

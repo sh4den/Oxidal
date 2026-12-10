@@ -1,14 +1,14 @@
 use gpui_kit::Window;
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 
-use crate::explorer::SftpEntry;
+use crate::explorer::FileEntry;
 
-use super::SftpPanel;
+use super::ExplorerPanel;
 
 pub(super) fn entry_menu(
     menu: PopupMenu,
-    view: &gpui_kit::Entity<SftpPanel>,
-    entry: SftpEntry,
+    view: &gpui_kit::Entity<ExplorerPanel>,
+    entry: FileEntry,
     is_remote: bool,
     window: &mut Window,
 ) -> PopupMenu {
@@ -60,7 +60,7 @@ pub(super) fn entry_menu(
 
 pub(super) fn folder_menu(
     menu: PopupMenu,
-    view: &gpui_kit::Entity<SftpPanel>,
+    view: &gpui_kit::Entity<ExplorerPanel>,
     is_remote: bool,
     window: &mut Window,
 ) -> PopupMenu {

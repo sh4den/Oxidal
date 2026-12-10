@@ -15,7 +15,7 @@ use gpui_kit::{
 
 use crate::config::settings::AppSettings;
 
-use super::{SftpClient, display_name, format_size};
+use super::{RemoteClient, display_name, format_size};
 
 actions!(editor, [SaveFile]);
 
@@ -25,7 +25,7 @@ enum SaveStatus {
 }
 
 pub struct EditorWindow {
-    client: SftpClient,
+    client: RemoteClient,
     remote: String,
     name: SharedString,
     language_label: Option<SharedString>,
@@ -58,7 +58,7 @@ fn rope_matches(rope: &Rope, text: &str) -> bool {
 }
 
 pub fn open(
-    client: SftpClient,
+    client: RemoteClient,
     remote: String,
     name: String,
     text: String,
@@ -81,7 +81,7 @@ pub fn open(
 
 impl EditorWindow {
     fn new(
-        client: SftpClient,
+        client: RemoteClient,
         remote: String,
         name: String,
         text: String,

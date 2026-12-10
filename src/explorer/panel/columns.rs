@@ -1,10 +1,10 @@
 use gpui_kit::{Context, Empty, EntityId, IntoElement, Pixels, Render, SharedString, Window};
 
 use crate::explorer::{
-    SftpEntry, display_name, format_kind, format_modified, format_permissions, format_size,
+    FileEntry, display_name, format_kind, format_modified, format_permissions, format_size,
 };
 
-use super::SftpPanel;
+use super::ExplorerPanel;
 
 pub(super) const HEADER_HEIGHT: f32 = 26.;
 pub(super) const ICON_COL_WIDTH: f32 = 16.;
@@ -103,7 +103,7 @@ pub(super) struct RowText {
 }
 
 impl RowText {
-    pub(super) fn new(entry: &SftpEntry) -> Self {
+    pub(super) fn new(entry: &FileEntry) -> Self {
         let text = |value: String| SharedString::from(value);
         Self {
             id: text(format!("sftp-entry-{}", entry.path)),
@@ -137,7 +137,7 @@ impl RowText {
     }
 }
 
-impl SftpPanel {
+impl ExplorerPanel {
     pub(super) fn is_hidden(&self, column: ListColumn) -> bool {
         self.hidden_columns[column as usize]
     }

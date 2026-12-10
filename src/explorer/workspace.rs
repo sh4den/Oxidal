@@ -13,16 +13,16 @@ use gpui_kit::{
 };
 
 use super::panel::PanelEvent;
-use super::{FileClient, FileDrag, PanelSide, SftpEntry, SftpPanel, home_dir, join_remote};
+use super::{ExplorerPanel, FileClient, FileDrag, FileEntry, PanelSide, home_dir, join_remote};
 
-pub struct SftpWorkspace {
-    local: Entity<SftpPanel>,
-    remote: Entity<SftpPanel>,
-    client: super::SftpClient,
+pub struct ExplorerWorkspace {
+    local: Entity<ExplorerPanel>,
+    remote: Entity<ExplorerPanel>,
+    client: super::RemoteClient,
     label: SharedString,
 }
 
-impl SftpWorkspace {
+impl ExplorerWorkspace {
     pub fn new(
         host: String,
         port: u16,
@@ -90,7 +90,7 @@ impl SftpWorkspace {
 
     fn with_client(
         label: SharedString,
-        client: super::SftpClient,
+        client: super::RemoteClient,
         show_hidden: bool,
         on_show_hidden_changed: impl Fn(bool, &mut gpui_kit::App) + Clone + 'static,
         window: &mut Window,
@@ -100,7 +100,7 @@ impl SftpWorkspace {
             let client = client.clone();
             let on_show_hidden_changed = on_show_hidden_changed.clone();
             |cx| {
-                SftpPanel::from_client(
+                ExplorerPanel::from_client(
                     FileClient::Remote(client),
                     show_hidden,
                     on_show_hidden_changed,
@@ -110,7 +110,7 @@ impl SftpWorkspace {
             }
         });
         let local = cx.new(|cx| {
-            SftpPanel::local(home_dir(), show_hidden, on_show_hidden_changed, window, cx)
+            ExplorerPanel::local(home_dir(), show_hidden, on_show_hidden_changed, window, cx)
         });
 
         for panel in [&local, &remote] {
@@ -236,18 +236,21 @@ impl SftpWorkspace {
     }
 }
 
-fn selected_of(panel: &Entity<SftpPanel>, cx: &Context<SftpWorkspace>) -> Option<SftpEntry> {
+fn selected_of(
+    panel: &Entity<ExplorerPanel>,
+    cx: &Context<ExplorerWorkspace>,
+) -> Option<FileEntry> {
     panel.read(cx).selected_entry().cloned()
 }
 
-fn selected_name(panel: &Entity<SftpPanel>, cx: &Context<SftpWorkspace>) -> Option<String> {
+fn selected_name(panel: &Entity<ExplorerPanel>, cx: &Context<ExplorerWorkspace>) -> Option<String> {
     panel
         .read(cx)
         .selected_entry()
         .map(|entry| super::display_name(&entry.name))
 }
 
-impl Render for SftpWorkspace {
+impl Render for ExplorerWorkspace {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let local_selection = selected_name(&self.local, cx);
         let remote_selection = selected_name(&self.remote, cx);

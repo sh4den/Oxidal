@@ -17,22 +17,22 @@ use gpui_kit::{
 };
 
 use crate::explorer::{
-    FileClient, FileDrag, PanelSide, SftpEntry, SftpEvent, has_parent, parent_path,
+    FileClient, FileDrag, FileEntry, FileEvent, PanelSide, has_parent, parent_path,
 };
 
 use columns::{ColumnResize, ListColumn, RowText};
 use editing::{EDIT_POLL_INTERVAL, EditWatch};
 use transfers::TransferState;
 
-pub struct SftpPanel {
+pub struct ExplorerPanel {
     client: FileClient,
     side: PanelSide,
     current_path: String,
-    entries: Vec<SftpEntry>,
+    entries: Vec<FileEntry>,
     row_text: Vec<OnceCell<RowText>>,
     visible: Vec<usize>,
     selected: Option<String>,
-    context_entry: Option<SftpEntry>,
+    context_entry: Option<FileEntry>,
     loading: bool,
     error: Option<String>,
     closed: Option<String>,
@@ -48,10 +48,10 @@ pub struct SftpPanel {
     resizing: Option<ColumnResize>,
     opened_temp_dirs: Vec<PathBuf>,
     edit_watches: Vec<EditWatch>,
-    pending_edits: Vec<SftpEntry>,
+    pending_edits: Vec<FileEntry>,
 }
 
-impl Drop for SftpPanel {
+impl Drop for ExplorerPanel {
     fn drop(&mut self) {
         for dir in &self.opened_temp_dirs {
             let _ = std::fs::remove_dir_all(dir);
@@ -59,7 +59,7 @@ impl Drop for SftpPanel {
     }
 }
 
-impl SftpPanel {
+impl ExplorerPanel {
     pub fn new(
         host: String,
         port: u16,
@@ -126,7 +126,7 @@ impl SftpPanel {
         cx.spawn(async move |this, cx| {
             loop {
                 match events.recv().await {
-                    Ok(SftpEvent::Listing { path, entries }) => {
+                    Ok(FileEvent::Listing { path, entries }) => {
                         if this
                             .update(cx, |panel, cx| {
                                 panel.current_path = path;
@@ -140,7 +140,7 @@ impl SftpPanel {
                             break;
                         }
                     }
-                    Ok(SftpEvent::Error(message)) => {
+                    Ok(FileEvent::Error(message)) => {
                         if this
                             .update(cx, |panel, cx| {
                                 panel.loading = false;
@@ -152,7 +152,7 @@ impl SftpPanel {
                             break;
                         }
                     }
-                    Ok(SftpEvent::Reconnecting(message)) => {
+                    Ok(FileEvent::Reconnecting(message)) => {
                         if this
                             .update(cx, |panel, cx| {
                                 panel.loading = true;
@@ -165,7 +165,7 @@ impl SftpPanel {
                             break;
                         }
                     }
-                    Ok(SftpEvent::TransferStarted { label, total }) => {
+                    Ok(FileEvent::TransferStarted { label, total }) => {
                         if this
                             .update(cx, |panel, cx| {
                                 panel.transfer = Some(TransferState {
@@ -180,7 +180,7 @@ impl SftpPanel {
                             break;
                         }
                     }
-                    Ok(SftpEvent::TransferProgress { transferred }) => {
+                    Ok(FileEvent::TransferProgress { transferred }) => {
                         if this
                             .update(cx, |panel, cx| {
                                 if let Some(transfer) = panel.transfer.as_mut() {
@@ -193,7 +193,7 @@ impl SftpPanel {
                             break;
                         }
                     }
-                    Ok(SftpEvent::TransferFinished {
+                    Ok(FileEvent::TransferFinished {
                         error,
                         local_changed,
                     }) => {
@@ -212,7 +212,7 @@ impl SftpPanel {
                             break;
                         }
                     }
-                    Ok(SftpEvent::FileLoaded { remote, result }) => {
+                    Ok(FileEvent::FileLoaded { remote, result }) => {
                         if this
                             .update(cx, |panel, cx| {
                                 panel.finish_editor_load(&remote, result, cx);
@@ -222,7 +222,7 @@ impl SftpPanel {
                             break;
                         }
                     }
-                    Ok(SftpEvent::Closed(message)) => {
+                    Ok(FileEvent::Closed(message)) => {
                         let _ = this.update(cx, |panel, cx| {
                             panel.closed =
                                 Some(message.unwrap_or_else(|| "Connection closed".to_string()));
@@ -298,7 +298,7 @@ impl SftpPanel {
         &self.current_path
     }
 
-    fn set_entries(&mut self, entries: Vec<SftpEntry>) {
+    fn set_entries(&mut self, entries: Vec<FileEntry>) {
         self.row_text = std::iter::repeat_with(OnceCell::new)
             .take(entries.len())
             .collect();
@@ -324,14 +324,14 @@ impl SftpPanel {
         self.visible = visible;
     }
 
-    fn entry_at(&self, path: &str) -> Option<SftpEntry> {
+    fn entry_at(&self, path: &str) -> Option<FileEntry> {
         self.entries
             .iter()
             .find(|entry| entry.path == path)
             .cloned()
     }
 
-    pub fn selected_entry(&self) -> Option<&SftpEntry> {
+    pub fn selected_entry(&self) -> Option<&FileEntry> {
         let selected = self.selected.as_deref()?;
         self.entries.iter().find(|entry| entry.path == selected)
     }
@@ -351,4 +351,4 @@ pub enum PanelEvent {
     SelectionChanged,
 }
 
-impl EventEmitter<PanelEvent> for SftpPanel {}
+impl EventEmitter<PanelEvent> for ExplorerPanel {}

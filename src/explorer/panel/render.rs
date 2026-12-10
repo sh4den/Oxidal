@@ -25,9 +25,9 @@ use super::columns::{
     ROW_PADDING_X, SCROLL_HINT_LABEL_HEIGHT, SCROLL_HINT_LABEL_WIDTH,
 };
 use super::menus::{entry_menu, folder_menu};
-use super::{PanelEvent, SftpPanel};
+use super::{ExplorerPanel, PanelEvent};
 
-impl Render for SftpPanel {
+impl Render for ExplorerPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if let Some(closed) = &self.closed {
             return v_flex()

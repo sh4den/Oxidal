@@ -13,7 +13,7 @@ use secrecy::{ExposeSecret as _, SecretString};
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt as _, ReadBuf};
 
 use super::sftp::{MAX_READ, create_new, finish_transfer, plan_upload, send_error, transfer_label};
-use crate::explorer::{SftpClient, SftpCommand, SftpEntry, SftpEvent, join_remote};
+use crate::explorer::{FileEntry, FileEvent, RemoteClient, RemoteCommand, join_remote};
 
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
 const DEFAULT_REGION: &str = "us-east-1";
@@ -196,8 +196,8 @@ fn parse_timestamp(value: &str) -> Option<u64> {
     u64::try_from(time.as_second()).ok()
 }
 
-fn entry(name: &str, path: String, is_dir: bool, size: u64, modified: Option<u64>) -> SftpEntry {
-    SftpEntry {
+fn entry(name: &str, path: String, is_dir: bool, size: u64, modified: Option<u64>) -> FileEntry {
+    FileEntry {
         name: name.to_string(),
         path,
         is_dir,
@@ -212,13 +212,13 @@ fn entry(name: &str, path: String, is_dir: bool, size: u64, modified: Option<u64
 }
 
 struct Reporter<'a> {
-    out_tx: &'a async_channel::Sender<SftpEvent>,
+    out_tx: &'a async_channel::Sender<FileEvent>,
     done: u64,
     last: Instant,
 }
 
 impl<'a> Reporter<'a> {
-    fn new(out_tx: &'a async_channel::Sender<SftpEvent>) -> Self {
+    fn new(out_tx: &'a async_channel::Sender<FileEvent>) -> Self {
         Self {
             out_tx,
             done: 0,
@@ -230,7 +230,7 @@ impl<'a> Reporter<'a> {
         self.done += bytes as u64;
         if self.last.elapsed() >= PROGRESS_INTERVAL {
             self.last = Instant::now();
-            let _ = self.out_tx.try_send(SftpEvent::TransferProgress {
+            let _ = self.out_tx.try_send(FileEvent::TransferProgress {
                 transferred: self.done,
             });
         }
@@ -320,7 +320,7 @@ impl Store {
         Ok(bucket)
     }
 
-    async fn list_buckets(&self) -> anyhow::Result<Vec<SftpEntry>> {
+    async fn list_buckets(&self) -> anyhow::Result<Vec<FileEntry>> {
         let response = Bucket::list_buckets(self.region.clone(), self.credentials.clone())
             .await
             .map_err(describe)?;
@@ -340,7 +340,7 @@ impl Store {
             .collect())
     }
 
-    async fn read_dir(&mut self, path: &str) -> anyhow::Result<(String, Vec<SftpEntry>)> {
+    async fn read_dir(&mut self, path: &str) -> anyhow::Result<(String, Vec<FileEntry>)> {
         let dir = normalize_dir(path);
         let Some(location) = locate(self.target.fixed_bucket(), &dir) else {
             let mut entries = self.list_buckets().await?;
@@ -563,9 +563,9 @@ impl Store {
     }
 }
 
-pub fn spawn(target: S3Target) -> SftpClient {
-    let (out_tx, out_rx) = async_channel::unbounded::<SftpEvent>();
-    let (cmd_tx, cmd_rx) = async_channel::unbounded::<SftpCommand>();
+pub fn spawn(target: S3Target) -> RemoteClient {
+    let (out_tx, out_rx) = async_channel::unbounded::<FileEvent>();
+    let (cmd_tx, cmd_rx) = async_channel::unbounded::<RemoteCommand>();
 
     std::thread::spawn(move || {
         let runtime = match tokio::runtime::Builder::new_current_thread()
@@ -574,15 +574,15 @@ pub fn spawn(target: S3Target) -> SftpClient {
         {
             Ok(rt) => rt,
             Err(e) => {
-                let _ = out_tx.send_blocking(SftpEvent::Closed(Some(e.to_string())));
+                let _ = out_tx.send_blocking(FileEvent::Closed(Some(e.to_string())));
                 return;
             }
         };
         let result = runtime.block_on(run(target, out_tx.clone(), cmd_rx));
-        let _ = out_tx.send_blocking(SftpEvent::Closed(result.err().map(|e| e.to_string())));
+        let _ = out_tx.send_blocking(FileEvent::Closed(result.err().map(|e| e.to_string())));
     });
 
-    SftpClient {
+    RemoteClient {
         events: out_rx,
         commands: cmd_tx,
     }
@@ -618,13 +618,13 @@ pub fn check(target: S3Target) -> Result<String, String> {
 
 async fn run(
     target: S3Target,
-    out_tx: async_channel::Sender<SftpEvent>,
-    cmd_rx: async_channel::Receiver<SftpCommand>,
+    out_tx: async_channel::Sender<FileEvent>,
+    cmd_rx: async_channel::Receiver<RemoteCommand>,
 ) -> anyhow::Result<()> {
     let mut store = Store::new(target)?;
     let (dir, entries) = store.read_dir("/").await?;
     let mut current_dir = dir.clone();
-    let _ = out_tx.send(SftpEvent::Listing { path: dir, entries }).await;
+    let _ = out_tx.send(FileEvent::Listing { path: dir, entries }).await;
 
     while let Ok(cmd) = cmd_rx.recv().await {
         execute(&mut store, cmd, &mut current_dir, &out_tx).await;
@@ -636,12 +636,12 @@ async fn list_and_send(
     store: &mut Store,
     current_dir: &mut String,
     path: String,
-    out_tx: &async_channel::Sender<SftpEvent>,
+    out_tx: &async_channel::Sender<FileEvent>,
 ) {
     match store.read_dir(&path).await {
         Ok((dir, entries)) => {
             *current_dir = dir.clone();
-            let _ = out_tx.send(SftpEvent::Listing { path: dir, entries }).await;
+            let _ = out_tx.send(FileEvent::Listing { path: dir, entries }).await;
         }
         Err(err) => send_error(out_tx, format!("Couldn't list {path}: {err}")).await,
     }
@@ -650,7 +650,7 @@ async fn list_and_send(
 async fn refresh(
     store: &mut Store,
     current_dir: &mut String,
-    out_tx: &async_channel::Sender<SftpEvent>,
+    out_tx: &async_channel::Sender<FileEvent>,
 ) {
     let dir = current_dir.clone();
     list_and_send(store, current_dir, dir, out_tx).await;
@@ -658,15 +658,15 @@ async fn refresh(
 
 async fn execute(
     store: &mut Store,
-    cmd: SftpCommand,
+    cmd: RemoteCommand,
     current_dir: &mut String,
-    out_tx: &async_channel::Sender<SftpEvent>,
+    out_tx: &async_channel::Sender<FileEvent>,
 ) {
     match cmd {
-        SftpCommand::List { path } => {
+        RemoteCommand::List { path } => {
             list_and_send(store, current_dir, path, out_tx).await;
         }
-        SftpCommand::CreateDir { name } => {
+        RemoteCommand::CreateDir { name } => {
             let result = async {
                 let location = store.locate(current_dir)?;
                 let key = format!("{}/", location.child(&name));
@@ -678,7 +678,7 @@ async fn execute(
             }
             refresh(store, current_dir, out_tx).await;
         }
-        SftpCommand::CreateFile { name } => {
+        RemoteCommand::CreateFile { name } => {
             let result = async {
                 let dir = store.locate(current_dir)?;
                 let location = Location {
@@ -699,17 +699,17 @@ async fn execute(
             }
             refresh(store, current_dir, out_tx).await;
         }
-        SftpCommand::Rename { from, to } => {
+        RemoteCommand::Rename { from, to } => {
             if let Err(err) = store.rename(&from, &to).await {
                 send_error(out_tx, format!("Couldn't rename: {err}")).await;
             }
             refresh(store, current_dir, out_tx).await;
         }
-        SftpCommand::Move { from, to } => match store.rename(&from, &to).await {
+        RemoteCommand::Move { from, to } => match store.rename(&from, &to).await {
             Ok(()) => refresh(store, current_dir, out_tx).await,
             Err(err) => send_error(out_tx, format!("Couldn't move: {err}")).await,
         },
-        SftpCommand::RemoveFile { path } => {
+        RemoteCommand::RemoveFile { path } => {
             let result = async {
                 let location = store.locate(&path)?;
                 store.delete(&location.bucket, &location.key).await
@@ -720,7 +720,7 @@ async fn execute(
             }
             refresh(store, current_dir, out_tx).await;
         }
-        SftpCommand::RemoveDir { path } => {
+        RemoteCommand::RemoveDir { path } => {
             let result = async {
                 let location = store.locate(&path)?;
                 store.remove_dir(&location).await
@@ -731,11 +731,11 @@ async fn execute(
             }
             refresh(store, current_dir, out_tx).await;
         }
-        SftpCommand::Upload { local, remote } => {
+        RemoteCommand::Upload { local, remote } => {
             do_upload(store, &local, &remote, out_tx).await;
             refresh(store, current_dir, out_tx).await;
         }
-        SftpCommand::Download {
+        RemoteCommand::Download {
             remote,
             local,
             open_when_done,
@@ -747,19 +747,19 @@ async fn execute(
                 send_error(out_tx, format!("Couldn't open {}: {err}", local.display())).await;
             }
         }
-        SftpCommand::Read { remote } => {
+        RemoteCommand::Read { remote } => {
             let result = do_read(store, &remote, out_tx).await;
-            let _ = out_tx.send(SftpEvent::FileLoaded { remote, result }).await;
+            let _ = out_tx.send(FileEvent::FileLoaded { remote, result }).await;
         }
-        SftpCommand::Write { remote, bytes, ack } => {
+        RemoteCommand::Write { remote, bytes, ack } => {
             do_write(store, &remote, bytes, &ack, out_tx).await;
             refresh(store, current_dir, out_tx).await;
         }
-        SftpCommand::UploadDir { local, remote } => {
+        RemoteCommand::UploadDir { local, remote } => {
             do_upload_dir(store, &local, &remote, out_tx).await;
             refresh(store, current_dir, out_tx).await;
         }
-        SftpCommand::DownloadDir { remote, local } => {
+        RemoteCommand::DownloadDir { remote, local } => {
             do_download_dir(store, &remote, &local, out_tx).await;
         }
     }
@@ -769,7 +769,7 @@ async fn do_upload(
     store: &mut Store,
     local: &Path,
     remote: &str,
-    out_tx: &async_channel::Sender<SftpEvent>,
+    out_tx: &async_channel::Sender<FileEvent>,
 ) -> bool {
     let total = match tokio::fs::metadata(local).await {
         Ok(metadata) => metadata.len(),
@@ -779,7 +779,7 @@ async fn do_upload(
         }
     };
     let _ = out_tx
-        .send(SftpEvent::TransferStarted {
+        .send(FileEvent::TransferStarted {
             label: transfer_label(local, remote),
             total: Some(total),
         })
@@ -798,7 +798,7 @@ async fn do_download(
     store: &mut Store,
     remote: &str,
     local: &Path,
-    out_tx: &async_channel::Sender<SftpEvent>,
+    out_tx: &async_channel::Sender<FileEvent>,
 ) -> bool {
     let location = match store.locate(remote) {
         Ok(location) => location,
@@ -809,7 +809,7 @@ async fn do_download(
     };
     let total = store.object_size(&location).await.ok().flatten();
     let _ = out_tx
-        .send(SftpEvent::TransferStarted {
+        .send(FileEvent::TransferStarted {
             label: transfer_label(local, remote),
             total,
         })
@@ -823,7 +823,7 @@ async fn do_download(
 async fn do_read(
     store: &mut Store,
     remote: &str,
-    out_tx: &async_channel::Sender<SftpEvent>,
+    out_tx: &async_channel::Sender<FileEvent>,
 ) -> Result<Vec<u8>, String> {
     let result = async {
         let location = store.locate(remote)?;
@@ -838,7 +838,7 @@ async fn do_read(
             );
         }
         let _ = out_tx
-            .send(SftpEvent::TransferStarted {
+            .send(FileEvent::TransferStarted {
                 label: transfer_label(Path::new(remote), remote),
                 total: Some(total),
             })
@@ -846,7 +846,7 @@ async fn do_read(
         let bucket = store.transfer_bucket(&location.bucket)?;
         let response = bucket.get_object(&location.key).await.map_err(describe);
         let _ = out_tx
-            .send(SftpEvent::TransferFinished {
+            .send(FileEvent::TransferFinished {
                 error: None,
                 local_changed: false,
             })
@@ -862,10 +862,10 @@ async fn do_write(
     remote: &str,
     bytes: Vec<u8>,
     ack: &async_channel::Sender<Option<String>>,
-    out_tx: &async_channel::Sender<SftpEvent>,
+    out_tx: &async_channel::Sender<FileEvent>,
 ) {
     let _ = out_tx
-        .send(SftpEvent::TransferStarted {
+        .send(FileEvent::TransferStarted {
             label: transfer_label(Path::new(remote), remote),
             total: Some(bytes.len() as u64),
         })
@@ -882,7 +882,7 @@ async fn do_write(
     .await;
     let error = result.err().map(|err| err.to_string());
     let _ = out_tx
-        .send(SftpEvent::TransferFinished {
+        .send(FileEvent::TransferFinished {
             error: error.clone(),
             local_changed: false,
         })
@@ -894,7 +894,7 @@ async fn do_upload_dir(
     store: &mut Store,
     local: &Path,
     remote: &str,
-    out_tx: &async_channel::Sender<SftpEvent>,
+    out_tx: &async_channel::Sender<FileEvent>,
 ) {
     let (dirs, files) = match plan_upload(local, remote).await {
         Ok(plan) => plan,
@@ -904,7 +904,7 @@ async fn do_upload_dir(
         }
     };
     let _ = out_tx
-        .send(SftpEvent::TransferStarted {
+        .send(FileEvent::TransferStarted {
             label: transfer_label(local, remote),
             total: Some(files.iter().map(|file| file.size).sum()),
         })
@@ -954,7 +954,7 @@ async fn do_download_dir(
     store: &mut Store,
     remote: &str,
     local: &Path,
-    out_tx: &async_channel::Sender<SftpEvent>,
+    out_tx: &async_channel::Sender<FileEvent>,
 ) {
     let plan = async {
         let location = store.locate(remote)?;
@@ -988,7 +988,7 @@ async fn do_download_dir(
     };
 
     let _ = out_tx
-        .send(SftpEvent::TransferStarted {
+        .send(FileEvent::TransferStarted {
             label: transfer_label(local, remote),
             total: Some(files.iter().map(|(_, _, size)| size).sum()),
         })

@@ -4,11 +4,11 @@ use gpui_kit::Context;
 
 use crate::config::settings::AppSettings;
 use crate::explorer::{
-    FileClient, FileDrag, SftpEntry, has_parent, join_remote, move_destination, parent_path,
+    FileClient, FileDrag, FileEntry, has_parent, join_remote, move_destination, parent_path,
     safe_local_name, unique_destination,
 };
 
-use super::{PanelEvent, SftpPanel};
+use super::{ExplorerPanel, PanelEvent};
 
 pub(super) struct TransferState {
     pub(super) label: String,
@@ -25,7 +25,7 @@ impl TransferState {
     }
 }
 
-impl SftpPanel {
+impl ExplorerPanel {
     pub(super) fn drop_into(&mut self, drag: &FileDrag, target_dir: &str, cx: &mut Context<Self>) {
         if drag.side != self.side {
             cx.emit(PanelEvent::TransferRequested {
@@ -72,7 +72,7 @@ impl SftpPanel {
         cx.notify();
     }
 
-    pub(super) fn download(&mut self, entry: SftpEntry, cx: &mut Context<Self>) {
+    pub(super) fn download(&mut self, entry: FileEntry, cx: &mut Context<Self>) {
         let FileClient::Remote(client) = self.client.clone() else {
             return;
         };

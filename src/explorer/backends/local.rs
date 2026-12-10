@@ -2,10 +2,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::explorer::{LocalClient, LocalCommand, SftpEntry, SftpEvent};
+use crate::explorer::{FileEntry, FileEvent, LocalClient, LocalCommand};
 
 pub fn spawn(initial: PathBuf) -> LocalClient {
-    let (out_tx, out_rx) = async_channel::unbounded::<SftpEvent>();
+    let (out_tx, out_rx) = async_channel::unbounded::<FileEvent>();
     let (cmd_tx, cmd_rx) = async_channel::unbounded::<LocalCommand>();
 
     std::thread::spawn(move || {
@@ -111,15 +111,15 @@ pub fn has_parent(path: &str) -> bool {
     Path::new(path).parent().is_some()
 }
 
-fn send_error(out_tx: &async_channel::Sender<SftpEvent>, message: String) {
-    let _ = out_tx.send_blocking(SftpEvent::Error(message));
+fn send_error(out_tx: &async_channel::Sender<FileEvent>, message: String) {
+    let _ = out_tx.send_blocking(FileEvent::Error(message));
 }
 
-fn list_and_send(path: &str, out_tx: &async_channel::Sender<SftpEvent>) -> Option<String> {
+fn list_and_send(path: &str, out_tx: &async_channel::Sender<FileEvent>) -> Option<String> {
     match read_dir(path) {
         Ok(entries) => {
             let resolved = canonical_display(path);
-            let _ = out_tx.send_blocking(SftpEvent::Listing {
+            let _ = out_tx.send_blocking(FileEvent::Listing {
                 path: resolved.clone(),
                 entries,
             });
@@ -145,8 +145,8 @@ fn canonical_display(path: &str) -> String {
     }
 }
 
-fn read_dir(path: &str) -> std::io::Result<Vec<SftpEntry>> {
-    let mut entries: Vec<SftpEntry> = Vec::new();
+fn read_dir(path: &str) -> std::io::Result<Vec<FileEntry>> {
+    let mut entries: Vec<FileEntry> = Vec::new();
 
     for entry in fs::read_dir(path)? {
         let Ok(entry) = entry else {
@@ -159,7 +159,7 @@ fn read_dir(path: &str) -> std::io::Result<Vec<SftpEntry>> {
             .unwrap_or(false);
         let metadata = fs::metadata(&entry_path).or_else(|_| entry.metadata()).ok();
 
-        entries.push(SftpEntry {
+        entries.push(FileEntry {
             name: entry.file_name().to_string_lossy().to_string(),
             path: path_string(&entry_path),
             is_dir: metadata.as_ref().map(|m| m.is_dir()).unwrap_or(false),

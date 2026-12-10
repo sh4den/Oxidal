@@ -12,9 +12,9 @@ use crate::explorer::{FileDrag, PanelSide, display_name};
 
 use super::columns::{ColumnDrag, ColumnResize, HEADER_HEIGHT, ICON_COL_WIDTH, ListColumn};
 use super::drag::{DragPreview, accepts_drop};
-use super::{PanelEvent, SftpPanel};
+use super::{ExplorerPanel, PanelEvent};
 
-impl SftpPanel {
+impl ExplorerPanel {
     pub(super) fn header_cell(&self, column: ListColumn, cx: &mut Context<Self>) -> AnyElement {
         div()
             .relative()
