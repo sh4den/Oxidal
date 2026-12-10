@@ -1,3 +1,5 @@
+use super::input::sanitize_paste;
+use super::monitor::{MonitorStat, merged_order, preview_step};
 use super::*;
 
 #[test]
@@ -57,7 +59,7 @@ fn stray_control_bytes_are_dropped() {
 
 mod macros {
     use super::*;
-    use crate::macros::{format_bytes, parse_script};
+    use crate::config::macros::{format_bytes, parse_script};
     use gpui::{TestAppContext, VisualTestContext};
 
     struct Harness {

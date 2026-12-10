@@ -1,4 +1,4 @@
-use crate::session::{Session, SessionFolder, folder_is_within};
+use crate::config::session::{Session, SessionFolder, folder_is_within};
 
 use gpui_kit::{
     AppContext as _, Context, Entity, FontWeight, Hsla, IntoElement, ParentElement as _, Render,

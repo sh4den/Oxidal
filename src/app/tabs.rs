@@ -1,7 +1,7 @@
-use crate::session::SessionKind;
-use crate::settings_view::SettingsView;
-use crate::sftp::{SftpPanel, SftpWorkspace};
+use crate::config::session::SessionKind;
+use crate::explorer::{ExplorerPanel, ExplorerWorkspace};
 use crate::terminal::{self, TerminalEvent, TerminalView};
+use crate::views::preferences::SettingsView;
 
 use gpui_kit::{AppContext as _, Context, Entity, SharedString, Window};
 
@@ -84,7 +84,7 @@ impl OxidalApp {
 
         let content = match target.kind {
             SessionKind::Local => {
-                match terminal::local::spawn(TERM_ROWS as u16, TERM_COLS as u16) {
+                match terminal::backends::local::spawn(TERM_ROWS as u16, TERM_COLS as u16) {
                     Ok(backend) => TabContent::Terminal(cx.new(|cx| {
                         TerminalView::new(backend, TERM_ROWS, TERM_COLS, None, window, cx)
                     })),
@@ -94,7 +94,7 @@ impl OxidalApp {
                 }
             }
             SessionKind::Ssh => {
-                let (backend, stats) = terminal::ssh::spawn(
+                let (backend, stats) = terminal::backends::ssh::spawn(
                     target.host.clone(),
                     target.port,
                     target.credentials(),
@@ -107,7 +107,7 @@ impl OxidalApp {
                     .new(|cx| TerminalView::new(backend, TERM_ROWS, TERM_COLS, stats, window, cx));
                 let weak_app = cx.entity().downgrade();
                 let sftp = cx.new(|cx| {
-                    SftpPanel::new(
+                    ExplorerPanel::new(
                         target.host.clone(),
                         target.port,
                         target.credentials(),
@@ -124,7 +124,7 @@ impl OxidalApp {
                 TabContent::SshSession { sftp, terminal }
             }
             SessionKind::Telnet => {
-                let backend = terminal::telnet::spawn(
+                let backend = terminal::backends::telnet::spawn(
                     target.host.clone(),
                     target.port,
                     target.proxy(),
@@ -136,7 +136,7 @@ impl OxidalApp {
                 TabContent::Terminal(terminal)
             }
             SessionKind::Serial => {
-                match terminal::serial::spawn(target.host.clone(), target.baud_rate) {
+                match terminal::backends::serial::spawn(target.host.clone(), target.baud_rate) {
                     Ok(backend) => TabContent::Terminal(cx.new(|cx| {
                         TerminalView::new(backend, TERM_ROWS, TERM_COLS, None, window, cx)
                     })),
@@ -147,8 +147,8 @@ impl OxidalApp {
             }
             SessionKind::Sftp => {
                 let weak_app = cx.entity().downgrade();
-                TabContent::Sftp(cx.new(|cx| {
-                    SftpWorkspace::new(
+                TabContent::Explorer(cx.new(|cx| {
+                    ExplorerWorkspace::new(
                         target.host.clone(),
                         target.port,
                         target.credentials(),
@@ -165,8 +165,8 @@ impl OxidalApp {
             }
             SessionKind::Ftp => {
                 let weak_app = cx.entity().downgrade();
-                TabContent::Sftp(cx.new(|cx| {
-                    SftpWorkspace::ftp(
+                TabContent::Explorer(cx.new(|cx| {
+                    ExplorerWorkspace::ftp(
                         target.ftp_target(),
                         target.show_hidden_files,
                         move |value, cx| {
@@ -180,8 +180,8 @@ impl OxidalApp {
             }
             SessionKind::S3 => {
                 let weak_app = cx.entity().downgrade();
-                TabContent::Sftp(cx.new(|cx| {
-                    SftpWorkspace::s3(
+                TabContent::Explorer(cx.new(|cx| {
+                    ExplorerWorkspace::s3(
                         target.s3_target(),
                         target.show_hidden_files,
                         move |value, cx| {
@@ -248,7 +248,7 @@ impl OxidalApp {
         cx.notify();
     }
 
-    pub(super) fn active_sftp_panel(&self) -> Option<Entity<SftpPanel>> {
+    pub(super) fn active_explorer_panel(&self) -> Option<Entity<ExplorerPanel>> {
         self.active_tab
             .and_then(|index| self.tabs.get(index))
             .and_then(|tab| match &tab.content {

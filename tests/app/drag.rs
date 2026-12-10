@@ -1,5 +1,5 @@
 use super::*;
-use crate::session::SessionKind;
+use crate::config::session::SessionKind;
 
 fn session(name: &str, folder_id: Option<Uuid>) -> Session {
     let mut session = Session::new(name, SessionKind::Ssh);
