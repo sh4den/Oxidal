@@ -83,7 +83,7 @@ On Linux, installs owned by a package manager are left for it to update, so the 
 
 ### Requirements
 
-Rust 1.85 or newer, since the crate is on edition 2024. Oxidal pulls GPUI straight from the Zed repository, so the first build compiles a large dependency tree and takes a while. Grab a coffee. If you are on Linux and the build complains about missing system libraries, Zed's [Linux dependency list](https://github.com/zed-industries/zed/blob/main/docs/src/development/linux.md) covers what GPUI needs; serial port support wants `libudev` and password storage wants the D-Bus development headers (`libdbus-1-dev` on Debian-likes) on top of that.
+Rust 1.100 or newer, which GPUI Kit requires. Oxidal pulls GPUI and its component library from crates.io through `gpui-kit`, so the first build compiles a large dependency tree and takes a while. Grab a coffee. If you are on Linux and the build complains about missing system libraries, Zed's [Linux dependency list](https://github.com/zed-industries/zed/blob/main/docs/src/development/linux.md) covers what GPUI needs; serial port support wants `libudev` and password storage wants the D-Bus development headers (`libdbus-1-dev` on Debian-likes) on top of that.
 
 ### Build and run
 

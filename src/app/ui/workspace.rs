@@ -123,7 +123,7 @@ impl OxidalApp {
         let content = self.tabs.get(active_index).map(|tab| match &tab.content {
             TabContent::Terminal(view) => view.clone().into_any_element(),
             TabContent::SshSession { terminal, .. } => terminal.clone().into_any_element(),
-            TabContent::Sftp(view) => view.clone().into_any_element(),
+            TabContent::Explorer(view) => view.clone().into_any_element(),
             TabContent::Settings(view) => view.clone().into_any_element(),
             TabContent::Message(msg) => v_flex()
                 .flex_1()

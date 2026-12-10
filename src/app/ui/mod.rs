@@ -1,4 +1,4 @@
-use crate::settings::{self, AppSettings};
+use crate::config::settings::{self, AppSettings};
 
 use gpui_kit::{
     Context, IntoElement, ParentElement as _, Render, StyleRefinement, Styled as _, Window, div, px,
@@ -14,9 +14,9 @@ use crate::app::OxidalApp;
 
 mod about;
 mod macros;
-mod session_list;
+mod sessions;
 mod sidebar;
-mod title_bar;
+mod titlebar;
 mod welcome;
 mod workspace;
 

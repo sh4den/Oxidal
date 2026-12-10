@@ -10,7 +10,7 @@ impl OxidalApp {
             return;
         };
         let found = found.clone();
-        let download = crate::update::download(found.clone());
+        let download = crate::platform::update::download(found.clone());
         self.update_state = UpdateState::Downloading(found);
         cx.notify();
         cx.spawn(async move |this, cx| {
@@ -33,7 +33,7 @@ impl OxidalApp {
         let UpdateState::Ready(path) = &self.update_state else {
             return;
         };
-        match crate::update::apply_and_restart(path) {
+        match crate::platform::update::apply_and_restart(path) {
             Ok(()) => cx.quit(),
             Err(e) => {
                 window.push_notification(Notification::error(format!("Update failed: {e}")), cx);

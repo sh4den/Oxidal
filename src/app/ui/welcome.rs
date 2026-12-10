@@ -1,4 +1,4 @@
-use crate::session::{Session, SessionKind};
+use crate::config::session::{Session, SessionKind};
 
 use gpui_kit::{
     Context, FontWeight, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
@@ -34,7 +34,7 @@ impl OxidalApp {
             .selected_session
             .and_then(|id| self.sessions.iter().find(|s| s.id == id));
         let muted = cx.theme().muted_foreground;
-        let in_sidebar_order = crate::session::folders_in_tree_order(&self.folders)
+        let in_sidebar_order = crate::config::session::folders_in_tree_order(&self.folders)
             .into_iter()
             .map(|folder| Some(folder.id))
             .chain([None])

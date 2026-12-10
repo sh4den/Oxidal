@@ -1,6 +1,10 @@
-use crate::master_password::{self, Action};
-use crate::session::{self, Session, SessionFolder};
-use crate::session_dialog;
+use std::time::Duration;
+
+use crate::config::session::{self, Session, SessionFolder};
+use crate::config::settings::AppSettings;
+use crate::security::credentials::Protection;
+use crate::security::master::{self, Action, ProtectionState};
+use crate::views::editor;
 use secrecy::{ExposeSecret as _, SecretString};
 
 use gpui_kit::{Context, Window};
@@ -16,13 +20,13 @@ fn store_changed_secrets(previous: Option<&Session>, session: &Session) {
         None => !new.expose_secret().is_empty(),
     };
     if changed(previous.map(|p| &p.password), &session.password) {
-        crate::credentials::store_password(session.id, &session.password);
+        crate::security::credentials::store_password(session.id, &session.password);
     }
     if changed(previous.map(|p| &p.key_passphrase), &session.key_passphrase) {
-        crate::credentials::store_key_passphrase(session.id, &session.key_passphrase);
+        crate::security::credentials::store_key_passphrase(session.id, &session.key_passphrase);
     }
     if changed(previous.map(|p| &p.proxy_password), &session.proxy_password) {
-        crate::credentials::store_proxy_password(session.id, &session.proxy_password);
+        crate::security::credentials::store_proxy_password(session.id, &session.proxy_password);
     }
 }
 
@@ -58,9 +62,13 @@ impl OxidalApp {
         }
         let weak_app = cx.entity().downgrade();
         let folders = self.folders.clone();
-        if let Some(handle) = session_dialog::open_session_window(existing, folders, weak_app, cx) {
-            self.session_windows.insert(key, handle);
-        }
+        let opened = editor::open_session_window(existing, folders, weak_app, cx);
+        cx.spawn(async move |this, cx| {
+            if let Ok(handle) = opened.await {
+                let _ = this.update(cx, |app, _| app.session_windows.insert(key, handle));
+            }
+        })
+        .detach();
     }
 
     pub(super) fn when_unlocked(
@@ -69,7 +77,7 @@ impl OxidalApp {
         cx: &mut Context<Self>,
         then: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) {
-        if !crate::credentials::is_locked() {
+        if !crate::security::credentials::is_locked() {
             then(self, window, cx);
             return;
         }
@@ -78,11 +86,36 @@ impl OxidalApp {
         }
         let app = cx.weak_entity();
         let main_window = window.window_handle();
-        self.unlock_window = master_password::open(Action::Unlock, cx, move |cx| {
+        let opened = master::open(Action::Unlock, cx, move |cx| {
             let _ = main_window.update(cx, |_, window, cx| {
                 let _ = app.update(cx, |app, cx| then(app, window, cx));
             });
         });
+        cx.spawn(async move |this, cx| {
+            if let Ok(handle) = opened.await {
+                let _ = this.update(cx, |app, _| app.unlock_window = Some(handle));
+            }
+        })
+        .detach();
+    }
+
+    pub(super) fn auto_lock(&mut self, cx: &mut Context<Self>) {
+        self.session_windows
+            .retain(|_, handle| handle.update(cx, |_, _, _| {}).is_ok());
+        let minutes = cx.global::<AppSettings>().auto_lock_minutes;
+        if minutes == 0 || !self.session_windows.is_empty() {
+            return;
+        }
+        if crate::security::credentials::lock_if_idle(Duration::from_secs(u64::from(minutes) * 60))
+        {
+            master::refresh(cx);
+        }
+    }
+
+    pub(super) fn forget_secrets_when_locked(&mut self, cx: &mut Context<Self>) {
+        if cx.global::<ProtectionState>().0 == Protection::Locked {
+            self.sessions.iter_mut().for_each(Session::forget_secrets);
+        }
     }
 
     pub(super) fn edit_session(&mut self, id: Uuid, window: &mut Window, cx: &mut Context<Self>) {
@@ -123,7 +156,7 @@ impl OxidalApp {
     }
 
     pub(super) fn delete_session(&mut self, id: Uuid, cx: &mut Context<Self>) {
-        crate::credentials::delete_password(id);
+        crate::security::credentials::delete_password(id);
         if let Some(handle) = self.session_windows.remove(&Some(id)) {
             let _ = handle.update(cx, |_, window, _| window.remove_window());
         }
@@ -244,6 +277,7 @@ impl OxidalApp {
     pub(super) fn session_with_secrets(&mut self, id: Uuid) -> Option<Session> {
         let session = self.sessions.iter_mut().find(|s| s.id == id)?;
         session.ensure_secrets();
+        crate::security::credentials::touch();
         Some(session.clone())
     }
 }

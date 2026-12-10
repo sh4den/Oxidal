@@ -2,25 +2,13 @@
 
 mod app;
 mod assets;
-mod cert_trust;
-mod credentials;
-mod dialog_window;
-mod forms;
-mod host_keys;
-mod macros;
-mod master_password;
-mod proxy;
-mod session;
-mod session_dialog;
-mod settings;
-mod settings_view;
-mod sftp;
-mod ssh_client;
-mod tempdir;
+mod config;
+mod explorer;
+mod net;
+mod platform;
+mod security;
 mod terminal;
-mod theme;
-mod update;
-mod vault;
+mod views;
 
 use gpui_kit::component::{Root, TitleBar};
 use gpui_kit::{
@@ -47,6 +35,8 @@ macro_rules! secondary {
 }
 
 fn main() {
+    security::hardening::harden_process();
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let application = gpui_kit::platform::application().with_assets(crate::assets::Assets);
 
     application.run(move |cx: &mut App| {
@@ -62,12 +52,12 @@ fn main() {
             KeyBinding::new(secondary!("shift-v"), PasteClipboard, Some("Terminal")),
             KeyBinding::new(
                 secondary!("s"),
-                crate::sftp::editor::SaveFile,
+                crate::explorer::editor::SaveFile,
                 Some("EditorWindow"),
             ),
         ]);
 
-        let settings = settings::load_settings();
+        let settings = config::settings::load_settings();
         let opacity = settings.opacity;
         cx.set_global(settings);
 
@@ -85,12 +75,15 @@ fn main() {
             ..Default::default()
         };
 
-        cx.open_window(options, |window, cx| {
-            settings::apply_appearance(window, cx);
+        let opened = cx.open_window(options, |window, cx| {
+            config::settings::apply_appearance(window, cx);
             let view = cx.new(|cx| OxidalApp::new(window, cx));
             cx.new(|cx| Root::new(view, window, cx))
+        });
+        cx.spawn(async move |cx| {
+            opened.await.expect("failed to open window");
+            cx.update(security::master::suggest_once);
         })
-        .expect("failed to open window");
-        master_password::suggest_once(cx);
+        .detach();
     });
 }
