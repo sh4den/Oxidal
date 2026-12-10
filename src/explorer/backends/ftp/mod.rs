@@ -6,7 +6,6 @@ mod worker;
 
 use std::time::Duration;
 
-use jiff::civil::Date;
 use secrecy::{ExposeSecret as _, SecretString};
 
 use crate::config::session::FtpSecurity;

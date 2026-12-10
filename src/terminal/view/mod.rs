@@ -8,14 +8,14 @@ use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
 use gpui_kit::{
-    AppContext as _, Bounds, Context, Entity, EventEmitter, FocusHandle, KeyDownEvent, Pixels,
-    ScrollHandle, Task, Window, actions,
+    AppContext as _, Bounds, Context, Entity, EventEmitter, FocusHandle, Pixels, ScrollHandle,
+    Task, Window, actions,
 };
 
 use crate::config::macros::Step;
 use crate::config::settings::AppSettings;
 use crate::terminal::backends::{Backend, BackendEvent};
-use crate::terminal::grid::{Grid, TerminalPalette};
+use crate::terminal::grid::Grid;
 use crate::terminal::stats::RemoteStats;
 
 use input::Selection;

@@ -1,3 +1,7 @@
+use gpui_kit::KeyDownEvent;
+
+use crate::terminal::grid::TerminalPalette;
+
 use super::input::sanitize_paste;
 use super::monitor::{MonitorStat, merged_order, preview_step};
 use super::*;
