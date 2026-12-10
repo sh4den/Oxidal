@@ -13,8 +13,9 @@ fn secret(value: &str) -> SecretString {
 fn wrap_v1(key: &Key, password: &SecretString) -> Vec<u8> {
     let mut out: Vec<u8> = FAST.to_bytes().collect();
     out.extend([7; SALT_LEN]);
-    let wrapping = Key(stretch(password, &out[COST_LEN..], FAST).unwrap());
-    let sealed = wrapping.seal(&out, &*key.0).unwrap();
+    let wrapping =
+        Key::from_slice(&*stretch::<KEY_LEN>(password, &out[COST_LEN..], FAST).unwrap()).unwrap();
+    let sealed = wrapping.seal(&out, key.bytes()).unwrap();
     out.extend(sealed);
     out
 }
@@ -55,7 +56,7 @@ fn the_master_password_unwraps_the_key() {
     let wrapped = key.wrap_with(&secret("caf\u{e9} password"), FAST).unwrap();
 
     let same = Key::unwrap_with(&wrapped, &secret("cafe\u{301} password"), FAST).unwrap();
-    assert_eq!(*same.key.0, *key.0);
+    assert_eq!(same.key.bytes(), key.bytes());
     assert!(!same.outdated);
     assert!(Key::unwrap_with(&wrapped, &secret("wrong"), FAST).is_err());
 }
@@ -94,7 +95,7 @@ fn version_one_keys_still_unwrap_and_ask_for_an_upgrade() {
     let wrapped = wrap_v1(&key, &password);
 
     let unwrapped = Key::unwrap_with(&wrapped, &password, FAST).unwrap();
-    assert_eq!(*unwrapped.key.0, *key.0);
+    assert_eq!(unwrapped.key.bytes(), key.bytes());
     assert!(unwrapped.outdated);
     assert!(Key::unwrap_with(&wrapped, &secret("wrong"), FAST).is_err());
 }

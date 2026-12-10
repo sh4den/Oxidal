@@ -41,6 +41,12 @@ webpki-roots = "1"
 rustls-native-certs = "0.8"
 rust-s3 = { version = "0.39", default-features = false, features = ["fail-on-err", "tokio-rustls-tls"] }
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_System_Memory", "Win32_System_SystemInformation"] }
+
 [dev-dependencies]
 gpui = { package = "gpui-pre", version = "=0.3.16", features = ["test-support"] }
 

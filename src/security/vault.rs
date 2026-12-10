@@ -7,6 +7,8 @@ use subtle::ConstantTimeEq as _;
 use unicode_normalization::UnicodeNormalization as _;
 use zeroize::Zeroizing;
 
+use crate::security::locked::LockedBytes;
+
 // Invalid as both UTF-8 and UTF-16LE, so no plain password can start with it.
 const MAGIC: [u8; 5] = [0xFF, 0xDC, b'O', b'X', 1];
 // Read as a version 1 memory cost it is far above MAX_COST, so the formats can't be confused.
@@ -59,7 +61,7 @@ impl Cost {
     }
 }
 
-pub struct Key(Zeroizing<[u8; KEY_LEN]>);
+pub struct Key(LockedBytes);
 
 pub struct Unwrapped {
     pub key: Key,
@@ -96,7 +98,7 @@ fn stretch_committed(
 ) -> anyhow::Result<(Key, [u8; KEY_LEN])> {
     let out = stretch::<{ 2 * KEY_LEN }>(password, salt, cost)?;
     let (key, commitment) = out.split_at(KEY_LEN);
-    Ok((Key::from_slice(key), commitment.try_into()?))
+    Ok((Key::from_slice(key)?, commitment.try_into()?))
 }
 
 fn damaged() -> anyhow::Error {
@@ -105,17 +107,27 @@ fn damaged() -> anyhow::Error {
 
 impl Key {
     pub fn generate() -> anyhow::Result<Self> {
-        Ok(Self(Zeroizing::new(random()?)))
+        let mut key = LockedBytes::new(KEY_LEN)?;
+        getrandom::fill(key.as_mut_slice())
+            .map_err(|err| anyhow!("No secure randomness: {err}"))?;
+        Ok(Self(key))
     }
 
-    fn from_slice(bytes: &[u8]) -> Self {
-        let mut key = Zeroizing::new([0; KEY_LEN]);
-        key.copy_from_slice(bytes);
-        Self(key)
+    fn from_slice(bytes: &[u8]) -> anyhow::Result<Self> {
+        let mut key = LockedBytes::new(KEY_LEN)?;
+        key.as_mut_slice().copy_from_slice(bytes);
+        Ok(Self(key))
+    }
+
+    fn bytes(&self) -> &[u8; KEY_LEN] {
+        self.0
+            .as_slice()
+            .try_into()
+            .expect("a key is always KEY_LEN bytes")
     }
 
     fn cipher(&self) -> XChaCha20Poly1305 {
-        XChaCha20Poly1305::new((&*self.0).into())
+        XChaCha20Poly1305::new(self.bytes().into())
     }
 
     pub fn seal(&self, context: &[u8], plain: &[u8]) -> anyhow::Result<Vec<u8>> {
@@ -153,7 +165,7 @@ impl Key {
         out.extend(cost.to_bytes());
         out.extend(salt);
         out.extend(commitment);
-        let sealed = wrapping.seal(&out, &*self.0)?;
+        let sealed = wrapping.seal(&out, self.bytes())?;
         out.extend(sealed);
         Ok(out)
     }
@@ -183,7 +195,7 @@ impl Key {
             }
             wrapping
         } else {
-            Self(stretch(password, salt, cost)?)
+            Self::from_slice(&*stretch::<KEY_LEN>(password, salt, cost)?)?
         };
         let key = wrapping.open(header, sealed).ok_or_else(|| {
             if committed {
@@ -196,7 +208,7 @@ impl Key {
             return Err(damaged());
         }
         Ok(Unwrapped {
-            key: Self::from_slice(&key),
+            key: Self::from_slice(&key)?,
             outdated: !committed || cost.below(current),
         })
     }
